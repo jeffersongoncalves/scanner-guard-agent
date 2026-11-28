@@ -92,6 +92,9 @@ func (a *Agent) run(ctx context.Context) {
 	}
 	if a.central != nil {
 		wg.Go(func() { a.centralLoop(ctx, applied) })
+		if a.cfg.Central.snapshotsOn() {
+			wg.Go(func() { a.snapshotLoop(ctx, newCollector()) })
+		}
 	}
 	if len(a.cfg.Denylists) > 0 {
 		if a.cfg.Firewall == "none" {

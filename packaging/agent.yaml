@@ -17,6 +17,14 @@ central:
   # require_signed_response: true
   # Run the read-only diagnoses (diagnose IP) the central app asks for. On by default.
   # diagnose: false
+  # Send the server's snapshot (services, sites, dependencies, findings) for the
+  # central app's map. On by default; check it with `scanner-guard-agent snapshot`.
+  # snapshots: false
+  # snapshot_interval: 5m
+
+# This server's role on the central app's map (app, worker, db, legacy, or your
+# own). Empty: guessed from what runs here.
+# role: app
 
 # nftables (default) | none (dry run: log what would be banned)
 firewall: nftables

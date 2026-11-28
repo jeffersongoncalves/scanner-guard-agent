@@ -45,6 +45,8 @@ func main() {
 		monitorCmd(os.Args[2:])
 	case "diagnose":
 		diagnoseCmd(os.Args[2:])
+	case "snapshot":
+		snapshotCmd(os.Args[2:])
 	case "nginx-init":
 		nginxInitCmd(os.Args[2:])
 	case "nginx-test":
@@ -74,6 +76,7 @@ Usage:
   scanner-guard-agent ip     [-config FILE] IP...                  why an IP is blocked, or not
   scanner-guard-agent diagnose [-config FILE] [-since 24h] [-capture 60s] IP
                                                                    a client cannot connect: every firewall, the logs, the route, a verdict
+  scanner-guard-agent snapshot [-config FILE]                      the server snapshot sent to the central app (JSON)
   scanner-guard-agent replay [-config FILE] [-since 7d] [-rule NAME] [-ban]
                                                                    the rules over the past logs: who would be banned (-ban: ban them)
   scanner-guard-agent test   [-config FILE] [-rule NAME] [-ban] LOGFILE|-
