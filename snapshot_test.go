@@ -226,6 +226,40 @@ func TestSnapshotOfAFakeServer(t *testing.T) {
 	}
 }
 
+// The certificate nginx serves wins over the ssl_certificate file of the site's
+// lines: an expired file nginx no longer uses is no finding, and the other way round.
+func TestCertificateNginxServesWins(t *testing.T) {
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	c, cfg := fakeServer(t, now) // its cert.pem expires in 2 days: high
+	var asked []string
+	c.served = func(domain, port string) (time.Time, bool) {
+		asked = append(asked, domain+":"+port)
+		return now.Add(80 * 24 * time.Hour), true
+	}
+	for _, f := range c.collect(cfg, now).Findings {
+		if strings.HasPrefix(f.ID, "tls-expiry:") {
+			t.Errorf("finding %s from the file, nginx serves a valid one", f.ID)
+		}
+	}
+	if !slices.Equal(asked, []string{"shop.test:443"}) {
+		t.Errorf("asked nginx for %q, want the https block only", asked)
+	}
+
+	// nginx unreachable: the file still counts.
+	c.served = func(string, string) (time.Time, bool) { return time.Time{}, false }
+	if !slices.ContainsFunc(c.collect(cfg, now).Findings, func(f Finding) bool { return strings.HasPrefix(f.ID, "tls-expiry:") }) {
+		t.Error("no finding from the file when nginx can't be asked")
+	}
+}
+
+func TestSSLPort(t *testing.T) {
+	for in, want := range map[string]string{"443 ssl http2": "443", "[::]:8443 ssl": "8443", "127.0.0.1:443 ssl": "443", "80": "", "443": "", "unix:/run/x.sock ssl": ""} {
+		if got := sslPort([]string{in}); got != want {
+			t.Errorf("sslPort(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // The payload never carries a password, key or token: no JSON key names one,
 // and none of the secrets planted in the fake server's .env and supervisor
 // command shows up anywhere.

@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"cmp"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -127,7 +128,10 @@ type collector struct {
 	supervisorDir string
 	redisConfs    string // glob
 	lookup        func(string) ([]string, error)
-	wait          time.Duration // between the two CPU readings of the first snapshot
+	// The expiry of the certificate nginx serves for a domain on a port, read
+	// over TLS (servedExpiry); nil: only the ssl_certificate file.
+	served func(domain, port string) (time.Time, bool)
+	wait   time.Duration // between the two CPU readings of the first snapshot
 
 	cpu      *cpuSample
 	versions map[string]cachedVersion // by executable
@@ -144,7 +148,7 @@ func newCollector() *collector {
 	return &collector{
 		exec: execOut, proc: "/proc", osRelease: "/etc/os-release", nginxDir: defaultNginxDir,
 		apacheDir: "/etc/apache2", supervisorDir: "/etc/supervisor", redisConfs: "/etc/redis/*.conf",
-		lookup: net.LookupHost, wait: time.Second, versions: map[string]cachedVersion{},
+		lookup: net.LookupHost, served: servedExpiry, wait: time.Second, versions: map[string]cachedVersion{},
 	}
 }
 
@@ -470,11 +474,19 @@ func (c *collector) systems() ([]System, []cert) {
 		}
 		systems = append(systems, System{Domain: d, Root: truncate(root, 500), Stack: truncate(stack, 100)})
 	}
-	addCert := func(domain, path string) {
+	addCert := func(domain, path, port string) {
 		if path == "" || slices.ContainsFunc(certs, func(c cert) bool { return c.path == path }) {
 			return
 		}
-		if at, ok := certExpiry(path); ok {
+		at, ok := certExpiry(path)
+		// What nginx actually serves wins: the file in the site's own lines may
+		// not be the one in use (an include, a second ssl_certificate, an old file).
+		if domain != "" && port != "" && c.served != nil {
+			if live, served := c.served(domain, port); served {
+				at, ok = live, true
+			}
+		}
+		if ok {
 			certs = append(certs, cert{domain: domain, path: path, notAfter: at})
 		}
 	}
@@ -483,7 +495,7 @@ func (c *collector) systems() ([]System, []cert) {
 	for _, f := range files {
 		for _, b := range f.blocks {
 			domain := siteDomain(b.names)
-			addCert(domain, b.cert)
+			addCert(domain, b.cert, sslPort(b.listens))
 			if b.root == "" {
 				continue // a redirect or a proxy only
 			}
@@ -492,7 +504,7 @@ func (c *collector) systems() ([]System, []cert) {
 	}
 
 	for _, v := range apacheVhosts(c.apacheDir) {
-		addCert(v.domain, v.cert)
+		addCert(v.domain, v.cert, "")
 		if v.root != "" {
 			add(v.domain, v.root, stack(v.root, v.handler))
 		}
@@ -543,6 +555,41 @@ func appDir(root string) string {
 func fileExists(path string) bool {
 	fi, err := os.Stat(path)
 	return err == nil && !fi.IsDir()
+}
+
+// sslPort is the port of the first "listen ... ssl" of a block ("443 ssl http2",
+// "[::]:8443 ssl"), "" when it has none.
+func sslPort(listens []string) string {
+	for _, l := range listens {
+		f := strings.Fields(l)
+		if len(f) == 0 || !slices.Contains(f[1:], "ssl") {
+			continue
+		}
+		port := f[0]
+		if i := strings.LastIndexByte(port, ':'); i >= 0 {
+			port = port[i+1:]
+		}
+		if _, err := strconv.Atoi(port); err == nil {
+			return port
+		}
+	}
+	return ""
+}
+
+// servedExpiry asks the local nginx for the certificate it serves for domain
+// (SNI) on port, and returns when that one expires. Verification is off on
+// purpose: an expired or self-signed certificate is exactly what it reads.
+func servedExpiry(domain, port string) (time.Time, bool) {
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 3 * time.Second}, "tcp", net.JoinHostPort("127.0.0.1", port),
+		&tls.Config{ServerName: domain, InsecureSkipVerify: true}) //nolint:gosec // reads the expiry, trusts nothing
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer conn.Close()
+	if certs := conn.ConnectionState().PeerCertificates; len(certs) > 0 {
+		return certs[0].NotAfter, true
+	}
+	return time.Time{}, false
 }
 
 func certExpiry(path string) (time.Time, bool) {
