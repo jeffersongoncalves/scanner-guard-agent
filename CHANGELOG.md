@@ -2,6 +2,13 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.15.0 - 2026-11-28
+
+### Changelog
+
+* fbea2806eac977fb86b2ce28280a69b76e25bf0b: Update CHANGELOG (@github-actions[bot])
+* fb1e96ac3653751d06d70a8ba64402ec504c4aba: fix: check the certificate nginx serves, not only the ssl_certificate file (#35) (@jeffersongoncalves)
+
 ## 2.14.0 - 2026-11-28
 
 ### Changelog
@@ -146,6 +153,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -157,6 +165,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -214,6 +223,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
