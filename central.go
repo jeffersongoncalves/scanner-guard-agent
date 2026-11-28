@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -139,6 +141,9 @@ func (c *Central) Report(ctx context.Context, b Ban) error {
 		"expires_at":    b.At.Add(b.Duration).Format(time.RFC3339),
 		"offense":       b.Offense,
 		"source":        c.source,
+		// The request path of a web rule's line (the central app keeps it with
+		// store_details); null for the others.
+		"path": requestPath(b.Evidence),
 		// The lines that tripped the rule, with the IP taken out for the same
 		// reason. A central app that doesn't know the field ignores it.
 		"evidence": redact(b.Evidence, b.IP),
@@ -306,6 +311,19 @@ func (c *Central) Pull(ctx context.Context) (*Denylist, error) {
 		return nil, fmt.Errorf("decode denylist: %w", err)
 	}
 	return &dl, nil
+}
+
+var requestLine = regexp.MustCompile(`"[A-Z]+ (/[^ "]*) HTTP/[0-9.]+"`)
+
+// requestPath is the path of the last web request among lines (an nginx or
+// Apache log line: "GET /.env HTTP/1.1"), or nil when none is one.
+func requestPath(lines []string) any {
+	for _, l := range slices.Backward(lines) {
+		if m := requestLine.FindStringSubmatch(l); m != nil {
+			return m[1]
+		}
+	}
+	return nil
 }
 
 // redact replaces ip in each line with <ip>, in the spellings a log writes it:
