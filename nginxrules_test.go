@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -96,11 +97,16 @@ func TestSetNginxRules(t *testing.T) {
 	a := newAgent(&Config{rules: []*Rule{{Name: "web_attack", file: defaultGuardLog}}}, fakeFirewall{}, newState())
 	a.nginxDir, a.nginxOptional, a.nginx = dir, opt, f.ops()
 
-	// Not included yet (nginx-init not run): nothing written.
+	// Not included yet (nginx-init not run): no optional rule written, but the
+	// redirect-block log goes in (the rules file has what it needs).
 	a.setNginxRules([]string{"cms"}, time.Now())
-	if _, err := os.Stat(filepath.Join(opt, "path.conf")); err == nil || f.reloads != 0 {
+	if _, err := os.Stat(filepath.Join(opt, "path.conf")); err == nil {
 		t.Fatal("wrote optional rules nginx doesn't include")
 	}
+	if got, _ := os.ReadFile(filepath.Join(dir, nginxRedirectLogFile)); !bytes.Equal(got, nginxRedirectLogConf) || f.reloads != 1 {
+		t.Fatalf("redirect log not written (reloads %d): %q", f.reloads, got)
+	}
+	f.reloads = 0
 
 	if err := os.WriteFile(rules, nginxRulesConf, 0o644); err != nil {
 		t.Fatal(err)
@@ -166,10 +172,21 @@ func TestSetNginxRulesWithoutWebAttack(t *testing.T) {
 	f := &fakeNginx{}
 	a := newAgent(&Config{rules: []*Rule{{Name: "ssh_bruteforce", journald: []string{"ssh.service"}}}}, fakeFirewall{}, newState())
 	a.nginxDir, a.nginxOptional, a.nginx = t.TempDir(), t.TempDir(), f.ops()
+	rules := filepath.Join(a.nginxDir, nginxRulesFile)
+	if err := os.MkdirAll(filepath.Dir(rules), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rules, nginxRulesConf, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	a.state.Nginx = &nginxApplied{Rules: []string{"cms"}, Error: "no conf.d/scanner-guard-rules.conf on this server"}
 	a.setNginxRules([]string{"cms"}, time.Now())
 	if a.state.Nginx != nil || f.reloads != 0 {
 		t.Errorf("server without nginx: state %+v, reloads %d", a.state.Nginx, f.reloads)
+	}
+	// Nothing bans on scanner-guard.log here: no redirect-block log either.
+	if _, err := os.Stat(filepath.Join(a.nginxDir, nginxRedirectLogFile)); err == nil {
+		t.Error("wrote the redirect-block log without a web_attack rule")
 	}
 }
 

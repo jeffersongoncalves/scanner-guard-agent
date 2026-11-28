@@ -35,6 +35,9 @@ var nginxServerConf []byte
 //go:embed packaging/nginx/login.conf
 var nginxLoginConf []byte
 
+//go:embed packaging/nginx/redirect-log.conf
+var nginxRedirectLogConf []byte
+
 // https://www.cloudflare.com/ips/ (2026-11-25)
 var cloudflareRanges = []string{
 	"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
@@ -51,7 +54,9 @@ const (
 	nginxServerFile = "scanner-guard/server.conf"
 	nginxLoginFile  = "scanner-guard/login.conf"
 	nginxRealIPFile = "conf.d/scanner-guard-realip.conf"
-	nginxSamples    = 10 // URIs printed per rule
+	// zz-: conf.d loads in order, and it needs the log_format of the rules file.
+	nginxRedirectLogFile = "conf.d/zz-scanner-guard-log.conf"
+	nginxSamples         = 10 // URIs printed per rule
 )
 
 func nginxInitCmd(args []string) {
@@ -119,7 +124,7 @@ func nginxWriteRules(dir string, proxies []netip.Prefix, out io.Writer) error {
 		name    string
 		content []byte
 	}
-	files := []file{{nginxServerFile, nginxServerConf}, {nginxLoginFile, nginxLoginConf}, {nginxRulesFile, nginxRulesConf}}
+	files := []file{{nginxServerFile, nginxServerConf}, {nginxLoginFile, nginxLoginConf}, {nginxRulesFile, nginxRulesConf}, {nginxRedirectLogFile, nginxRedirectLogConf}}
 	if len(proxies) > 0 {
 		files = append(files, file{nginxRealIPFile, renderRealIP(proxies)})
 	}

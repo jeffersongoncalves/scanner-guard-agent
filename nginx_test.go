@@ -218,7 +218,7 @@ func TestNginxInit(t *testing.T) {
 	if err := nginxInit(dir, nil, &out, (&fakeNginx{}).ops()); err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(out.String(), "created "); n != 3 {
+	if n := strings.Count(out.String(), "created "); n != 4 {
 		t.Errorf("created %d files:\n%s", n, out.String())
 	}
 
