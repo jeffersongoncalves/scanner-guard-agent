@@ -124,7 +124,7 @@ func nginxWriteRules(dir string, proxies []netip.Prefix, out io.Writer) error {
 		name    string
 		content []byte
 	}
-	files := []file{{nginxServerFile, nginxServerConf}, {nginxLoginFile, nginxLoginConf}, {nginxRulesFile, nginxRulesConf}, {nginxRedirectLogFile, nginxRedirectLogConf}}
+	files := []file{{nginxServerFile, nginxServerConf}, {nginxLoginFile, nginxLoginConf}, {nginxRulesFile, nginxRulesConf}}
 	if len(proxies) > 0 {
 		files = append(files, file{nginxRealIPFile, renderRealIP(proxies)})
 	}
@@ -157,15 +157,30 @@ func nginxInit(dir string, proxies []netip.Prefix, out io.Writer, ops nginxOps) 
 	if err != nil {
 		fmt.Fprintf(out, "note: %v\n", err) // the rest of the setup still stands
 	}
+	var changes []fileChange
+	var done []string
 	if changed {
 		c, err := readChange(p, []byte(conf))
 		if err != nil {
 			return err
 		}
-		if err := applyAndReload([]fileChange{c}, ops); err != nil {
-			return err
-		}
-		fmt.Fprintf(out, "updated %s: includes the optional rules turned on from the central app (nginx reloaded)\n", p)
+		changes = append(changes, c)
+		done = append(done, fmt.Sprintf("updated %s: includes the optional rules turned on from the central app", p))
+	}
+	// Loaded by nginx at once (http level): tested with the rest, removed if nginx -t fails.
+	c, err := redirectLogChange(dir, []byte(conf))
+	if err != nil {
+		return err
+	}
+	if c != nil {
+		changes = append(changes, *c)
+		done = append(done, fmt.Sprintf("created %s: logs probes on server blocks that only redirect", c.path))
+	}
+	if err := applyAndReload(changes, ops); err != nil {
+		return err
+	}
+	for _, d := range done {
+		fmt.Fprintf(out, "%s (nginx reloaded)\n", d)
 	}
 
 	fmt.Fprintf(out, `

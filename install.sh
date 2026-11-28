@@ -44,6 +44,17 @@ systemctl daemon-reload
 
 command -v nft >/dev/null 2>&1 || echo "warning: nft not found, install the nftables package" >&2
 
+# A web_attack rule over nginx needs conf.d/zz-scanner-guard-log.conf, and the
+# service can't write /etc: nginx-init adds what is missing (tested, never
+# overwrites a file).
+if [ -f /etc/nginx/conf.d/scanner-guard-rules.conf ] && grep -q 'name: *web_attack' /etc/scanner-guard/agent.yaml 2>/dev/null; then
+  if OUT=$("$BIN" nginx-init 2>&1); then
+    printf '%s\n' "$OUT" | grep -E '^(created|updated)' || true
+  else
+    printf 'warning: nginx-init failed, nginx left as it was:\n%s\n' "$OUT" >&2
+  fi
+fi
+
 cat <<EOF
 installed $("$BIN" version) to $BIN
 

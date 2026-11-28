@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -97,16 +96,15 @@ func TestSetNginxRules(t *testing.T) {
 	a := newAgent(&Config{rules: []*Rule{{Name: "web_attack", file: defaultGuardLog}}}, fakeFirewall{}, newState())
 	a.nginxDir, a.nginxOptional, a.nginx = dir, opt, f.ops()
 
-	// Not included yet (nginx-init not run): no optional rule written, but the
-	// redirect-block log goes in (the rules file has what it needs).
+	// Not included yet (nginx-init not run): nothing written, not even the
+	// redirect-block log (the service can't write /etc, nginx-init adds it).
 	a.setNginxRules([]string{"cms"}, time.Now())
-	if _, err := os.Stat(filepath.Join(opt, "path.conf")); err == nil {
+	if _, err := os.Stat(filepath.Join(opt, "path.conf")); err == nil || f.reloads != 0 {
 		t.Fatal("wrote optional rules nginx doesn't include")
 	}
-	if got, _ := os.ReadFile(filepath.Join(dir, nginxRedirectLogFile)); !bytes.Equal(got, nginxRedirectLogConf) || f.reloads != 1 {
-		t.Fatalf("redirect log not written (reloads %d): %q", f.reloads, got)
+	if _, err := os.Stat(filepath.Join(dir, nginxRedirectLogFile)); err == nil {
+		t.Fatal("the service wrote in the nginx directory")
 	}
-	f.reloads = 0
 
 	if err := os.WriteFile(rules, nginxRulesConf, 0o644); err != nil {
 		t.Fatal(err)

@@ -151,9 +151,9 @@ func (a *Agent) setNginxRules(names []string, now time.Time) {
 	}
 }
 
-// writeNginxRules writes the optional files, and the redirect-block log the
-// web_attack rule needs, and reloads nginx when they changed. A server without
-// the rules file only matters when names is not empty.
+// writeNginxRules writes the optional files and reloads nginx when they
+// changed. A server without the rules file only matters when names is not
+// empty.
 func (a *Agent) writeNginxRules(names []string) (bool, error) {
 	rules, err := os.ReadFile(filepath.Join(a.nginxDir, nginxRulesFile))
 	switch {
@@ -163,47 +163,45 @@ func (a *Agent) writeNginxRules(names []string) (bool, error) {
 		return false, fmt.Errorf("no %s on this server", nginxRulesFile)
 	}
 
-	changes, err := redirectLogChanges(a.nginxDir, rules)
-	if err != nil {
-		return false, err
-	}
-	if !bytes.Contains(rules, []byte(nginxOptionalDir)) {
-		if err := applyAndReload(changes, a.nginx); err != nil || len(names) == 0 {
-			return err == nil && len(changes) > 0, err
-		}
-		return len(changes) > 0, fmt.Errorf("%s doesn't include them yet, run `scanner-guard-agent nginx-init` once", nginxRulesFile)
+	// The service can't write /etc (ProtectSystem=strict): nginx-init adds it.
+	if c, _ := redirectLogChange(a.nginxDir, rules); c != nil {
+		log.Printf("no %s: probes on server blocks that only redirect (http -> https) are not banned; run `scanner-guard-agent nginx-init` once, as root", nginxRedirectLogFile)
 	}
 
-	optional, unknown, err := optionalChanges(a.nginxOptional, names)
+	switch {
+	case !bytes.Contains(rules, []byte(nginxOptionalDir)) && len(names) == 0:
+		return false, nil
+	case !bytes.Contains(rules, []byte(nginxOptionalDir)):
+		return false, fmt.Errorf("%s doesn't include them yet, run `scanner-guard-agent nginx-init` once", nginxRulesFile)
+	}
+
+	changes, unknown, err := optionalChanges(a.nginxOptional, names)
 	for _, n := range unknown {
 		log.Printf("nginx rules from central: no optional rule %q in this agent version, skipped", n)
 	}
 	if err == nil {
-		changes = append(changes, optional...)
 		err = applyAndReload(changes, a.nginx)
 	}
 	return err == nil && len(changes) > 0, err
 }
 
-// redirectLogChanges writes conf.d/zz-scanner-guard-log.conf when it is
-// missing or out of date: without it, a probe on a server block that only
-// redirects (Forge's http -> https) never reaches the web_attack log. Only
-// with a rules file that defines what it uses.
-func redirectLogChanges(dir string, rules []byte) ([]fileChange, error) {
+// redirectLogChange creates conf.d/zz-scanner-guard-log.conf when it is
+// missing (an existing one is left alone, like every file of nginx-init):
+// without it, a probe on a server block that only redirects (Forge's
+// http -> https) never reaches the web_attack log. Only with a rules file that
+// defines what it uses; nil otherwise.
+func redirectLogChange(dir string, rules []byte) (*fileChange, error) {
 	if !bytes.Contains(rules, []byte("log_format scanner_guard")) || !bytes.Contains(rules, []byte("$sg_block")) {
 		return nil, nil
 	}
 	p := filepath.Join(dir, nginxRedirectLogFile)
-	old, err := os.ReadFile(p)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		old = nil
-	case err != nil:
-		return nil, err
-	case bytes.Equal(old, nginxRedirectLogConf):
+	switch _, err := os.Stat(p); {
+	case err == nil:
 		return nil, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, err
 	}
-	return []fileChange{{path: p, old: old, new: nginxRedirectLogConf, perm: 0o644}}, nil
+	return &fileChange{path: p, new: nginxRedirectLogConf, perm: 0o644}, nil
 }
 
 var nginxMapHeader = regexp.MustCompile(`^\s*map\s+\S+\s+\$(sg_uri|sg_path|sg_agent)\s*\{`)
