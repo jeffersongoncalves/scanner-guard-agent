@@ -149,6 +149,58 @@ func (a *Agent) blockedLocked(now time.Time) map[netip.Prefix]time.Time {
 	return active
 }
 
+// pulledLocked reports whether the firewall already blocks ip through the
+// central denylist: its lines are then a backlog or the tail of a connection,
+// the same incident another server banned, not a new offense. An entry the
+// firewall rejected doesn't count, so the IP is still banned here.
+func (a *Agent) pulledLocked(ip netip.Addr, now time.Time) bool {
+	for p, exp := range a.covered {
+		if (exp.IsZero() || exp.After(now)) && p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// publish applies dl to the firewall, then puts its entries and offenses in
+// force under one lock, so decide() never sees the fleet's offenses without
+// the coverage that goes with them. applied carries over between pulls.
+func (a *Agent) publish(dl *Denylist, applied map[netip.Prefix]time.Time, now time.Time) {
+	want := a.apply(dl, applied, now)
+	var fleet map[string]map[netip.Addr]offense
+	if dl.Offenses != nil {
+		fleet = parseFleet(*dl.Offenses)
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pulled = maps.Clone(want) // what the denylist files list, rejected entries included
+	a.covered = maps.Clone(applied)
+	if fleet != nil { // nil: a central app without offenses, keep the last ones
+		a.fleet = fleet
+	}
+}
+
+// parseFleet keeps the central app's offenses that parse, the highest per
+// reason and IP.
+func parseFleet(list []FleetOffense) map[string]map[netip.Addr]offense {
+	fleet := map[string]map[netip.Addr]offense{}
+	for _, f := range list {
+		ip, err := netip.ParseAddr(f.IP)
+		if err != nil || f.Offense < 1 {
+			continue
+		}
+		ip = ip.Unmap()
+		if fleet[f.Reason] == nil {
+			fleet[f.Reason] = map[netip.Addr]offense{}
+		}
+		if f.Offense > fleet[f.Reason][ip].N {
+			fleet[f.Reason][ip] = offense{N: f.Offense, Last: f.BannedAt}
+		}
+	}
+	return fleet
+}
+
 // setPulled publishes the valid entries of the central denylist.
 func (a *Agent) setPulled(applied map[netip.Prefix]time.Time) {
 	a.mu.Lock()

@@ -25,9 +25,11 @@ type Agent struct {
 
 	mu        sync.Mutex
 	state     *state
-	statePath string                     // "" = don't persist (tests)
-	pulled    map[netip.Prefix]time.Time // valid entries of the last pull (zero = static), nil before the first pull
-	events    map[string]time.Time       // event key -> when it was last sent (see eventEvery)
+	statePath string                            // "" = don't persist (tests)
+	pulled    map[netip.Prefix]time.Time        // valid entries of the last pull (zero = static), nil before the first pull
+	covered   map[netip.Prefix]time.Time        // the pulled entries the firewall took: decide() skips their IPs
+	fleet     map[string]map[netip.Addr]offense // reason -> IP: the highest offense on any server, from the last pull
+	events    map[string]time.Time              // event key -> when it was last sent (see eventEvery)
 
 	eventsOff atomic.Bool    // the central app has no /events: stop sending
 	reports   sync.WaitGroup // in-flight central reports; one-shot commands wait on it
@@ -75,9 +77,13 @@ func (a *Agent) run(ctx context.Context) {
 
 	// Before watching anything: on the first start the central ignore list must
 	// be in place before the first ban.
-	var first *Denylist
+	// The first denylist is applied before watching too: decide() must see
+	// what the firewall already blocks next to the fleet's offenses.
+	applied := map[netip.Prefix]time.Time{} // pulled entries the firewall took -> expiry (zero = static)
 	if a.central != nil {
-		first = a.pull(ctx)
+		if dl := a.pull(ctx); dl != nil {
+			a.publish(dl, applied, time.Now())
+		}
 	}
 
 	var wg sync.WaitGroup
@@ -85,7 +91,7 @@ func (a *Agent) run(ctx context.Context) {
 		wg.Go(func() { a.watch(ctx, r) })
 	}
 	if a.central != nil {
-		wg.Go(func() { a.centralLoop(ctx, first) })
+		wg.Go(func() { a.centralLoop(ctx, applied) })
 	}
 	if len(a.cfg.Denylists) > 0 {
 		if a.cfg.Firewall == "none" {
@@ -171,7 +177,7 @@ func (a *Agent) decide(r *Rule, ip netip.Addr, pattern string, hits int, now tim
 
 	lookback := time.Duration(a.cfg.EscalationLookback)
 	a.state.prune(now, lookback)
-	if _, already := a.state.Banned[ip]; already || a.ignoredLocked(hostPrefix(ip)) {
+	if _, already := a.state.Banned[ip]; already || a.ignoredLocked(hostPrefix(ip)) || a.pulledLocked(ip, now) {
 		return Ban{}, false
 	}
 
@@ -181,6 +187,10 @@ func (a *Agent) decide(r *Rule, ip netip.Addr, pattern string, hits int, now tim
 		a.state.Offenses[r.Name] = offs
 	}
 	o := offs[ip] // pruned above if older than lookback, so this restarts at step one
+	// Another server got further with this IP: carry on from its step.
+	if f, ok := a.fleet[r.Name][ip]; ok && f.N > o.N && now.Sub(f.Last) <= lookback {
+		o = f
+	}
 	o.N++
 	o.Last = now
 	offs[ip] = o
@@ -363,14 +373,10 @@ func applyRuleSettings(rules []*Rule, m map[string]RuleSettings, logf func(strin
 	}
 }
 
-// centralLoop applies the denylist and sends a heartbeat every pull_interval,
-// starting with the one already pulled.
-func (a *Agent) centralLoop(ctx context.Context, dl *Denylist) {
-	applied := map[netip.Prefix]time.Time{} // pulled entries -> expiry (zero = static)
+// centralLoop sends a heartbeat and pulls and applies the denylist every
+// pull_interval; run() already applied the first one.
+func (a *Agent) centralLoop(ctx context.Context, applied map[netip.Prefix]time.Time) {
 	for {
-		if dl != nil {
-			a.setPulled(a.apply(dl, applied, time.Now()))
-		}
 		hb := a.heartbeat()
 		if err := a.central.Heartbeat(ctx, hb); err != nil {
 			a.unsend(hb) // its matches go in the next one
@@ -379,7 +385,9 @@ func (a *Agent) centralLoop(ctx context.Context, dl *Denylist) {
 		if !sleep(ctx, time.Duration(a.cfg.Central.PullInterval)) {
 			return
 		}
-		dl = a.pull(ctx)
+		if dl := a.pull(ctx); dl != nil {
+			a.publish(dl, applied, time.Now())
+		}
 	}
 }
 
