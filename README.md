@@ -307,6 +307,14 @@ Behind a proxy or CDN, also pass `-proxy`, with `cloudflare`, IPs or CIDRs (the 
 | `conf.d/scanner-guard-realip.conf` | client IP behind a proxy (only with `-proxy`) |
 | `scanner-guard/server.conf` | the 403 and its log |
 | `scanner-guard/login.conf` | login rate limit (optional) |
+| `conf.d/zz-scanner-guard-log.conf` | logs the rule matches of server blocks that only redirect (managed by the agent) |
+
+Server blocks that only redirect, like Forge's `ssl_redirect.conf` (http → https), don't include
+`scanner-guard/server.conf` and have no `access_log` of their own: a probe there gets its redirect
+and, without `zz-scanner-guard-log.conf`, never reaches the `web_attack` log. That file logs those
+matches (only those: sites with their own `access_log` keep logging as before), so the IP is banned
+all the same. With a `web_attack` rule, the agent writes it on start when it is missing or outdated
+(tested, reverted if `nginx -t` fails).
 
 | Rules | Catch |
 |-------|-------|
