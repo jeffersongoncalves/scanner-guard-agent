@@ -52,9 +52,12 @@ type CentralConfig struct {
 	// every snapshot_interval. nil: on.
 	Snapshots        *bool    `yaml:"snapshots"`
 	SnapshotInterval Duration `yaml:"snapshot_interval"`
+	// Install the newer release the central app asks for (update.go). nil: on.
+	AutoUpdate *bool `yaml:"auto_update"`
 }
 
-func (c CentralConfig) snapshotsOn() bool { return c.Snapshots == nil || *c.Snapshots }
+func (c CentralConfig) snapshotsOn() bool  { return c.Snapshots == nil || *c.Snapshots }
+func (c CentralConfig) autoUpdateOn() bool { return c.AutoUpdate == nil || *c.AutoUpdate }
 
 type RuleConfig struct {
 	Name      string     `yaml:"name"`

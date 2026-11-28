@@ -45,6 +45,12 @@ type Agent struct {
 	diagnoses map[int64]bool                                         // running or done, by id
 	diagnose  sync.Mutex                                             // one at a time
 	exec      func(time.Duration, string, ...string) (string, error) // runs the diagnosis commands
+
+	// Updates the central app asks for (update.go), under mu.
+	updater     *updater
+	updateTried map[string]time.Time // version -> last try
+	updating    bool
+	updateErr   string // the last failure, sent in the heartbeat
 }
 
 // An event (same rule, IP and fields) is sent at most once per eventEvery: a
@@ -58,6 +64,7 @@ func newAgent(cfg *Config, fw Firewall, st *state) *Agent {
 	a := &Agent{
 		cfg: cfg, fw: fw, state: st, statePath: cfg.StateFile, started: time.Now(), events: map[string]time.Time{},
 		nginxDir: defaultNginxDir, nginxOptional: nginxOptionalDir, nginx: systemNginx, diagnoses: map[int64]bool{}, exec: execOut,
+		updater: newUpdater(cfg.StateFile), updateTried: map[string]time.Time{},
 	}
 	if cfg.Central.URL != "" {
 		a.central = &Central{
@@ -327,6 +334,7 @@ func (a *Agent) pull(ctx context.Context) *Denylist {
 	for _, r := range dl.Diagnostics {
 		a.startDiagnosis(ctx, r)
 	}
+	a.startUpdate(ctx, dl.Update, time.Now())
 	return dl
 }
 
@@ -472,7 +480,7 @@ func (a *Agent) heartbeat() Heartbeat {
 	defer a.mu.Unlock()
 	// Everything the firewall blocks: this server's bans plus the pulled ones.
 	return Heartbeat{Version: version, Rules: rules, ActiveBans: len(a.blockedLocked(time.Now())), StartedAt: a.started, Matches: matches,
-		OS: osName("/etc/os-release"), Addresses: hostAddresses()}
+		OS: osName("/etc/os-release"), Addresses: hostAddresses(), UpdateError: a.updateErr}
 }
 
 // osName is PRETTY_NAME from os-release ("Ubuntu 22.04.5 LTS"), or "".

@@ -79,6 +79,8 @@ type Denylist struct {
 	// Each IP's highest offense per reason on any server, so a ban here picks
 	// up where the others left off. nil: keep the last ones.
 	Offenses *[]FleetOffense `json:"offenses"`
+	// A release to update to (update.go). nil: none asked.
+	Update *AgentUpdate `json:"update"`
 }
 
 type FleetOffense struct {
@@ -173,6 +175,8 @@ type Heartbeat struct {
 	Matches   map[string]int64 `json:"matches"`
 	OS        string           `json:"os,omitempty"`
 	Addresses []string         `json:"addresses"`
+	// Why the last update the central app asked for failed, "" if none did.
+	UpdateError string `json:"update_error,omitempty"`
 }
 
 // Event is one match of a report rule: something worth knowing, not a ban.
@@ -218,14 +222,15 @@ func (c *Central) Event(ctx context.Context, e Event) error {
 // One attempt: the next one is a pull_interval away anyway.
 func (c *Central) Heartbeat(ctx context.Context, h Heartbeat) error {
 	body, err := json.Marshal(map[string]any{
-		"source":      c.source,
-		"version":     h.Version,
-		"rules":       h.Rules,
-		"active_bans": h.ActiveBans,
-		"started_at":  h.StartedAt.Format(time.RFC3339),
-		"matches":     h.Matches,
-		"os":          h.OS,
-		"addresses":   h.Addresses,
+		"source":       c.source,
+		"version":      h.Version,
+		"rules":        h.Rules,
+		"active_bans":  h.ActiveBans,
+		"started_at":   h.StartedAt.Format(time.RFC3339),
+		"matches":      h.Matches,
+		"os":           h.OS,
+		"addresses":    h.Addresses,
+		"update_error": h.UpdateError,
 	})
 	if err != nil {
 		return err

@@ -21,6 +21,9 @@ central:
   # central app's map. On by default; check it with `scanner-guard-agent snapshot`.
   # snapshots: false
   # snapshot_interval: 5m
+  # Install the newer release the central app asks for (from this project's
+  # GitHub releases only, checksum checked, never a downgrade). On by default.
+  # auto_update: false
 
 # This server's role on the central app's map (app, worker, db, legacy, or your
 # own). Empty: guessed from what runs here.
