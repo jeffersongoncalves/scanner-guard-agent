@@ -74,6 +74,16 @@ type Denylist struct {
 	NginxRules *[]string `json:"nginx_rules"`
 	// Diagnoses to run (diagnose IP) and send back to <url>/diagnostics.
 	Diagnostics []DiagnosisRequest `json:"diagnostics"`
+	// Each IP's highest offense per reason on any server, so a ban here picks
+	// up where the others left off. nil: keep the last ones.
+	Offenses *[]FleetOffense `json:"offenses"`
+}
+
+type FleetOffense struct {
+	IP       string    `json:"ip"`
+	Reason   string    `json:"reason"`
+	Offense  int       `json:"offense"`
+	BannedAt time.Time `json:"banned_at"`
 }
 
 type DiagnosisRequest struct {

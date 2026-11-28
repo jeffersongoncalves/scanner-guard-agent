@@ -25,9 +25,10 @@ type Agent struct {
 
 	mu        sync.Mutex
 	state     *state
-	statePath string                     // "" = don't persist (tests)
-	pulled    map[netip.Prefix]time.Time // valid entries of the last pull (zero = static), nil before the first pull
-	events    map[string]time.Time       // event key -> when it was last sent (see eventEvery)
+	statePath string                            // "" = don't persist (tests)
+	pulled    map[netip.Prefix]time.Time        // valid entries of the last pull (zero = static), nil before the first pull
+	fleet     map[string]map[netip.Addr]offense // reason -> IP: the highest offense on any server, from the last pull
+	events    map[string]time.Time              // event key -> when it was last sent (see eventEvery)
 
 	eventsOff atomic.Bool    // the central app has no /events: stop sending
 	reports   sync.WaitGroup // in-flight central reports; one-shot commands wait on it
@@ -171,7 +172,7 @@ func (a *Agent) decide(r *Rule, ip netip.Addr, pattern string, hits int, now tim
 
 	lookback := time.Duration(a.cfg.EscalationLookback)
 	a.state.prune(now, lookback)
-	if _, already := a.state.Banned[ip]; already || a.ignoredLocked(hostPrefix(ip)) {
+	if _, already := a.state.Banned[ip]; already || a.ignoredLocked(hostPrefix(ip)) || a.pulledLocked(ip, now) {
 		return Ban{}, false
 	}
 
@@ -181,6 +182,10 @@ func (a *Agent) decide(r *Rule, ip netip.Addr, pattern string, hits int, now tim
 		a.state.Offenses[r.Name] = offs
 	}
 	o := offs[ip] // pruned above if older than lookback, so this restarts at step one
+	// Another server got further with this IP: carry on from its step.
+	if f, ok := a.fleet[r.Name][ip]; ok && f.N > o.N && now.Sub(f.Last) <= lookback {
+		o = f
+	}
 	o.N++
 	o.Last = now
 	offs[ip] = o
@@ -310,6 +315,9 @@ func (a *Agent) pull(ctx context.Context) *Denylist {
 	}
 	if dl.NginxRules != nil {
 		a.setNginxRules(*dl.NginxRules, time.Now())
+	}
+	if dl.Offenses != nil {
+		a.setFleet(*dl.Offenses)
 	}
 	for _, r := range dl.Diagnostics {
 		a.startDiagnosis(ctx, r)

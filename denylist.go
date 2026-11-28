@@ -149,6 +149,39 @@ func (a *Agent) blockedLocked(now time.Time) map[netip.Prefix]time.Time {
 	return active
 }
 
+// pulledLocked reports whether the central denylist already blocks ip: its
+// lines are then a backlog or the tail of a connection, the same incident
+// another server banned, not a new offense.
+func (a *Agent) pulledLocked(ip netip.Addr, now time.Time) bool {
+	for p, exp := range a.pulled {
+		if (exp.IsZero() || exp.After(now)) && p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// setFleet keeps the central app's offenses, the ones that parse.
+func (a *Agent) setFleet(list []FleetOffense) {
+	fleet := map[string]map[netip.Addr]offense{}
+	for _, f := range list {
+		ip, err := netip.ParseAddr(f.IP)
+		if err != nil || f.Offense < 1 {
+			continue
+		}
+		ip = ip.Unmap()
+		if fleet[f.Reason] == nil {
+			fleet[f.Reason] = map[netip.Addr]offense{}
+		}
+		if f.Offense > fleet[f.Reason][ip].N {
+			fleet[f.Reason][ip] = offense{N: f.Offense, Last: f.BannedAt}
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.fleet = fleet
+}
+
 // setPulled publishes the valid entries of the central denylist.
 func (a *Agent) setPulled(applied map[netip.Prefix]time.Time) {
 	a.mu.Lock()

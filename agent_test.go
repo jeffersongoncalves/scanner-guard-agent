@@ -312,6 +312,45 @@ func TestEnforceReportsCanBeAwaited(t *testing.T) {
 	}
 }
 
+func TestDecideCarriesOnFromTheFleet(t *testing.T) {
+	r := sshRule(t) // ban: [1h, 24h]
+	a := newAgent(&Config{rules: []*Rule{r}, EscalationLookback: Duration(48 * time.Hour)}, fakeFirewall{}, newState())
+	now := time.Unix(1_700_000_000, 0)
+	seen, old, fresh := netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("203.0.113.8"), netip.MustParseAddr("203.0.113.9")
+	a.setFleet([]FleetOffense{
+		{IP: seen.String(), Reason: r.Name, Offense: 1, BannedAt: now.Add(-2 * time.Hour)},
+		{IP: old.String(), Reason: r.Name, Offense: 1, BannedAt: now.Add(-72 * time.Hour)}, // past the lookback
+		{IP: fresh.String(), Reason: "web_attack", Offense: 1, BannedAt: now},              // another rule
+	})
+
+	if b, _ := a.decide(r, seen, "p", 3, now); b.Offense != 2 || b.Duration != 24*time.Hour {
+		t.Errorf("banned elsewhere = offense %d for %s, want 2 for 24h", b.Offense, b.Duration)
+	}
+	if b, _ := a.decide(r, old, "p", 3, now); b.Offense != 1 {
+		t.Errorf("past the lookback = offense %d, want 1", b.Offense)
+	}
+	if b, _ := a.decide(r, fresh, "p", 3, now); b.Offense != 1 {
+		t.Errorf("other rule = offense %d, want 1", b.Offense)
+	}
+}
+
+func TestDecideSkipsWhatThePullAlreadyBlocks(t *testing.T) {
+	r := sshRule(t)
+	a := newAgent(&Config{rules: []*Rule{r}, EscalationLookback: Duration(time.Hour)}, fakeFirewall{}, newState())
+	now := time.Unix(1_700_000_000, 0)
+	a.setPulled(map[netip.Prefix]time.Time{
+		mustTarget("203.0.113.7"):     now.Add(time.Hour),
+		mustTarget("198.51.100.0/24"): {},
+		mustTarget("192.0.2.1"):       now.Add(-time.Minute), // expired
+	})
+
+	for ip, want := range map[string]bool{"203.0.113.7": false, "198.51.100.9": false, "192.0.2.1": true} {
+		if _, ok := a.decide(r, netip.MustParseAddr(ip), "p", 3, now); ok != want {
+			t.Errorf("decide(%s) = %v, want %v", ip, ok, want)
+		}
+	}
+}
+
 type failingFirewall struct{ fakeFirewall }
 
 func (failingFirewall) Ban(netip.Prefix, time.Duration) error { return errors.New("nft: boom") }

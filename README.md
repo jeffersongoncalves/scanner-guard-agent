@@ -477,6 +477,11 @@ escalation_lookback: 365d
 
 A corrupt state file is logged and replaced by an empty one, so it never keeps the agent down.
 
+With a central app (laravel-scanner-guard 2.10+), the ladder is shared: each pull brings every IP's
+highest offense per rule on any server, and a ban here carries on from there. An IP banned for 1d on
+one server and back on another gets the next step (7d), not a fresh 1d. An IP the pulled denylist
+already blocks is not banned again: its lines are the same incident, not a new offense.
+
 ## Notes and limits
 
 - Line timestamps are not parsed: the window is measured on arrival time.
