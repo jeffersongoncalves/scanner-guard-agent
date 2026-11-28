@@ -317,7 +317,7 @@ func TestDecideCarriesOnFromTheFleet(t *testing.T) {
 	a := newAgent(&Config{rules: []*Rule{r}, EscalationLookback: Duration(48 * time.Hour)}, fakeFirewall{}, newState())
 	now := time.Unix(1_700_000_000, 0)
 	seen, old, fresh := netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("203.0.113.8"), netip.MustParseAddr("203.0.113.9")
-	a.setFleet([]FleetOffense{
+	a.fleet = parseFleet([]FleetOffense{
 		{IP: seen.String(), Reason: r.Name, Offense: 1, BannedAt: now.Add(-2 * time.Hour)},
 		{IP: old.String(), Reason: r.Name, Offense: 1, BannedAt: now.Add(-72 * time.Hour)}, // past the lookback
 		{IP: fresh.String(), Reason: "web_attack", Offense: 1, BannedAt: now},              // another rule
@@ -334,20 +334,44 @@ func TestDecideCarriesOnFromTheFleet(t *testing.T) {
 	}
 }
 
+// rejectingFirewall refuses one prefix, as nft would on a bad set.
+type rejectingFirewall struct {
+	fakeFirewall
+	bad netip.Prefix
+}
+
+func (f rejectingFirewall) Ban(p netip.Prefix, d time.Duration) error {
+	if p == f.bad {
+		return errors.New("nft: boom")
+	}
+	return f.fakeFirewall.Ban(p, d)
+}
+
 func TestDecideSkipsWhatThePullAlreadyBlocks(t *testing.T) {
 	r := sshRule(t)
-	a := newAgent(&Config{rules: []*Rule{r}, EscalationLookback: Duration(time.Hour)}, fakeFirewall{}, newState())
-	now := time.Unix(1_700_000_000, 0)
-	a.setPulled(map[netip.Prefix]time.Time{
-		mustTarget("203.0.113.7"):     now.Add(time.Hour),
-		mustTarget("198.51.100.0/24"): {},
-		mustTarget("192.0.2.1"):       now.Add(-time.Minute), // expired
-	})
+	fw := rejectingFirewall{fakeFirewall{}, mustTarget("203.0.113.8")}
+	a := newAgent(&Config{rules: []*Rule{r}, EscalationLookback: Duration(time.Hour)}, fw, newState())
+	now := time.Now()
+	var dl Denylist
+	raw := fmt.Sprintf(`{"bans":[{"ip":"203.0.113.7","reason":"x","expires_at":%[1]q},{"ip":"203.0.113.8","reason":"x","expires_at":%[1]q}],
+		"ip_blocklist":["198.51.100.0/24"],"offenses":[{"ip":"203.0.113.7","reason":%[2]q,"offense":1,"banned_at":%[3]q}]}`,
+		now.Add(time.Hour).Format(time.RFC3339), r.Name, now.Format(time.RFC3339))
+	if err := json.Unmarshal([]byte(raw), &dl); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(&dl, map[netip.Prefix]time.Time{}, now)
 
-	for ip, want := range map[string]bool{"203.0.113.7": false, "198.51.100.9": false, "192.0.2.1": true} {
+	if a.fleet[r.Name][netip.MustParseAddr("203.0.113.7")].N != 1 {
+		t.Fatalf("fleet = %v, published with the pull", a.fleet)
+	}
+	// Blocked by the pull: skipped. Rejected by the firewall or not listed: banned here.
+	for ip, want := range map[string]bool{"203.0.113.7": false, "198.51.100.9": false, "203.0.113.8": true, "192.0.2.1": true} {
 		if _, ok := a.decide(r, netip.MustParseAddr(ip), "p", 3, now); ok != want {
 			t.Errorf("decide(%s) = %v, want %v", ip, ok, want)
 		}
+	}
+	if _, listed := a.pulled[mustTarget("203.0.113.8")]; !listed {
+		t.Error("a rejected entry still goes in the denylist files")
 	}
 }
 
