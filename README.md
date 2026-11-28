@@ -471,6 +471,32 @@ IP, with a `tcpdump` capture of up to 120s if asked, and POSTs the report, signe
 capture length, never a command. To refuse them on a server, set `central.diagnose: false`: the agent
 then answers each request with that.
 
+## Updates from the central app
+
+The central app (laravel-scanner-guard 2.13+) can ask agents 2.14.0+ to update: its pull then carries
+`"update": {"version": "2.15.0"}`. The central app only names a version, never a URL or a command.
+The agent:
+
+1. ignores it unless it is a release newer than itself (never a downgrade; a `dev` build never
+   updates), and tries each version at most once an hour;
+2. downloads that release from this project's GitHub releases only, the archive matching how it was
+   installed (`.deb`, `.rpm`, or install.sh's `.tar.gz`), and refuses it unless its SHA-256 matches
+   the release's `checksums.txt`;
+3. installs it from a transient systemd unit, outside the service's sandbox (`dpkg -i
+   --force-confold`, which keeps your `agent.yaml`, `rpm -U`, or install.sh's binary and unit), and
+   restarts the service.
+
+The new version shows in the next heartbeat; a failure is logged and sent as `update_error`. Files go
+to `/var/lib/scanner-guard/update` (the install output in `install.log`). To refuse updates on a server:
+
+```yaml
+central:
+  auto_update: false
+```
+
+Whoever controls the central app can then only move the agents forward to an official release of
+this repository.
+
 ## Server snapshots (the fleet map)
 
 With a central app (laravel-scanner-guard 2.12+), the agent sends every `central.snapshot_interval`
