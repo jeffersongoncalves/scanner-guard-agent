@@ -14,6 +14,21 @@ import (
 )
 
 // Vector checked against PHP in laravel-scanner-guard's SignedResponseTest.
+func TestRequestPath(t *testing.T) {
+	for _, c := range []struct {
+		lines []string
+		want  any
+	}{
+		{[]string{`203.0.113.7 - [28/Nov/2026:13:36:00 -0300] "GET /.git/config HTTP/1.1" 403 rule=dotfile`, `203.0.113.7 - [28/Nov/2026:13:36:01 -0300] "GET /.env?x=1 HTTP/2.0" 403 rule=dotfile`}, "/.env?x=1"},
+		{[]string{`Failed password for root from 203.0.113.7 port 22 ssh2`}, nil},
+		{nil, nil},
+	} {
+		if got := requestPath(c.lines); got != c.want {
+			t.Errorf("requestPath(%q) = %v, want %v", c.lines, got, c.want)
+		}
+	}
+}
+
 func TestVerifyMatchesPHP(t *testing.T) {
 	got := signResponse("1700000000", strings.Repeat("a", 64), "vps-01", `{"bans":[]}`, "secret")
 	if got != "1ad7189f847c000414df825a35600c719979793f0d3330d895e9f989d073bac6" {
