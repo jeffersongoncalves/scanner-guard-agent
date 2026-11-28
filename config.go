@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -17,7 +18,10 @@ import (
 )
 
 type Config struct {
-	Source   string        `yaml:"source"`
+	Source string `yaml:"source"`
+	// The server's role on the central app's map (app, worker, db, legacy...).
+	// Empty: guessed from what runs on it.
+	Role     string        `yaml:"role"`
 	Central  CentralConfig `yaml:"central"`
 	Firewall string        `yaml:"firewall"`
 	Ignore   []string      `yaml:"ignore"`
@@ -44,7 +48,13 @@ type CentralConfig struct {
 	// Run the diagnoses the central app asks for (read-only, see diagnose).
 	// nil: on.
 	Diagnose *bool `yaml:"diagnose"`
+	// Send the server's snapshot (services, sites, dependencies, findings)
+	// every snapshot_interval. nil: on.
+	Snapshots        *bool    `yaml:"snapshots"`
+	SnapshotInterval Duration `yaml:"snapshot_interval"`
 }
+
+func (c CentralConfig) snapshotsOn() bool { return c.Snapshots == nil || *c.Snapshots }
 
 type RuleConfig struct {
 	Name      string     `yaml:"name"`
@@ -81,6 +91,8 @@ func parseDuration(s string) (time.Duration, error) {
 	}
 	return time.ParseDuration(s)
 }
+
+var roleName = regexp.MustCompile(`^[a-z0-9_-]{1,30}$`)
 
 // Never banned, whatever the config says.
 var alwaysIgnore = []string{"127.0.0.0/8", "::1/128"}
@@ -128,6 +140,15 @@ func loadConfig(path string) (*Config, error) {
 	}
 	if cfg.Central.Timeout == 0 {
 		cfg.Central.Timeout = Duration(5 * time.Second)
+	}
+	if cfg.Central.SnapshotInterval == 0 {
+		cfg.Central.SnapshotInterval = Duration(5 * time.Minute)
+	}
+	if time.Duration(cfg.Central.SnapshotInterval) < 30*time.Second {
+		return nil, errors.New("central.snapshot_interval: at least 30s")
+	}
+	if cfg.Role != "" && !roleName.MatchString(cfg.Role) {
+		return nil, fmt.Errorf("role %q: lower-case letters, digits, - and _ only, up to 30", cfg.Role)
 	}
 	if cfg.StateFile == "" {
 		cfg.StateFile = "/var/lib/scanner-guard/state.json"

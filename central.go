@@ -245,6 +245,16 @@ func (c *Central) Diagnosis(ctx context.Context, id int64, report string) error 
 	return err
 }
 
+// Snapshot sends one attempt of s to <url>/snapshots. retry: worth sending
+// again (network error, 5xx); a 4xx won't get better.
+func (c *Central) Snapshot(ctx context.Context, s Snapshot) (retry bool, err error) {
+	body, err := json.Marshal(s)
+	if err != nil {
+		return false, err
+	}
+	return c.post(ctx, strings.TrimRight(c.url, "/")+"/snapshots", body)
+}
+
 // post sends one signed attempt (fresh timestamp, so a retry is not a replay).
 func (c *Central) post(ctx context.Context, url string, body []byte) (retry bool, err error) {
 	ts := strconv.FormatInt(time.Now().Unix(), 10)

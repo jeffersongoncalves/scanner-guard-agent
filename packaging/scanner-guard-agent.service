@@ -12,11 +12,15 @@ RestartSec=5s
 StateDirectory=scanner-guard
 StateDirectoryMode=0700
 
-# Root for nft and the logs, but only these two capabilities.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH
+# Root for nft and the logs, but only these capabilities. CAP_SYS_PTRACE: the
+# snapshot reads which process listens on each port (ss -p, /proc/PID/exe),
+# read-only.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=yes
+# Read-only: the snapshot reads the database and Redis host of the sites'
+# .env (Forge keeps them in /home/forge). Nothing else of those files is read.
+ProtectHome=read-only
 PrivateTmp=yes
 ProtectControlGroups=yes
 ProtectKernelTunables=yes

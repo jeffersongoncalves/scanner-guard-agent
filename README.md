@@ -470,6 +470,54 @@ IP, with a `tcpdump` capture of up to 120s if asked, and POSTs the report, signe
 capture length, never a command. To refuse them on a server, set `central.diagnose: false`: the agent
 then answers each request with that.
 
+## Server snapshots (the fleet map)
+
+With a central app (laravel-scanner-guard 2.12+), the agent sends every `central.snapshot_interval`
+(default `5m`) the whole state of its server, signed, to `<central.url>/snapshots`. It is always the
+full state, never a diff, and the central app replaces what it knew of the server with it: that is
+what draws the map of servers, sites, dependencies and findings. See what this server would send:
+
+```bash
+sudo scanner-guard-agent snapshot
+```
+
+| Part | Where it comes from |
+|---|---|
+| host | hostname, interface IPs, `role` (agent.yaml, or guessed), os-release, CPUs, memory |
+| metrics | CPU since the last snapshot, memory, disk of `/`, uptime |
+| services | `ss -tlnp`; the manager from the process's cgroup (systemd, supervisor, docker); the version from its own executable (`nginx -v`, `php -v`, `redis-server -v`, `mysqld --version`...) |
+| systems | nginx and Apache vhosts (`server_name` and `root`, the stack from the files and the PHP-FPM socket) and supervisor programs (Horizon, queues) |
+| dependencies | each site's `.env`, **only** `DB_HOST`, `DB_PORT`, `REDIS_HOST` and `REDIS_PORT`; then the established outgoing connections (`ss -tnp state established`), one per destination and port |
+| findings | the rules below |
+
+| Finding | Severity |
+|---|---|
+| A non-web service on every address (`0.0.0.0`/`::`, not 80/443) | critical for a database or cache (Redis, MySQL/MariaDB, PostgreSQL, MongoDB, Memcached, Elasticsearch), high otherwise. sshd is left out |
+| Redis with `protected-mode no` | critical |
+| A filesystem 85% full or more | high |
+| PHP older than 8.0 / PHP 8.0 | high / medium |
+| MySQL 5.7 or older, Ubuntu 18.04 or older | high |
+| A TLS certificate expiring in 15 days or less / 3 days or less (or expired) | low / high |
+
+Never in a snapshot: passwords, keys, tokens, or any other `.env` value (the other lines of the file
+are skipped unread), and no supervisor command line (only whether it runs Horizon, a queue...). A
+test plants secrets in a fake server and fails if any reaches the payload.
+
+A failed send is retried with exponential backoff (5s, 10s... up to 2m) until the next snapshot is
+due, then dropped for the fresh one: only the latest is ever kept. Against a central app without
+`/snapshots`, the agent says so once and tries again each interval.
+
+```yaml
+role: app               # app, worker, db, legacy, or your own; empty: guessed
+central:
+  snapshots: false      # don't send them (on by default)
+  snapshot_interval: 5m # at least 30s
+```
+
+The systemd unit gives the agent `CAP_SYS_PTRACE` (to see which process owns a socket) and a
+read-only `/home` (Forge sites live in `/home/forge`) for this. Without them the services come
+without process, version or manager, and the dependencies without the `.env` ones.
+
 ## State and restarts
 
 The agent keeps its escalation steps and the local bans still running in `state_file` (default
