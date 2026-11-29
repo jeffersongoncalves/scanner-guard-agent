@@ -11,8 +11,21 @@ import (
 	"time"
 )
 
-// Replaces <ip> in a pattern; the match is then validated with netip.
-const ipGroup = `(?P<ip>[0-9A-Fa-f:.]{3,45})`
+// Replace <ip> and <peer> in a pattern; the match is then validated with netip.
+// <ip> is the client (a forwarded header behind a proxy), <peer> the address
+// that opened the connection.
+const (
+	ipGroup   = `(?P<ip>[0-9A-Fa-f:.]{3,45})`
+	peerGroup = `(?P<peer>[0-9A-Fa-f:.]{3,45})`
+)
+
+// How a match picked the IP it counts (test and replay say so).
+const (
+	viaIP      = ""          // a pattern without <peer>: <ip>, as it always was
+	viaProxy   = "proxy"     // <ip>, forwarded by a trusted proxy (<peer>)
+	viaPeer    = "peer"      // <peer>, not a trusted proxy: it is the client
+	viaSpoofed = "untrusted" // <peer> again, which also sent a forwarded <ip>: ignored
+)
 
 // Rule counts pattern matches per IP and trips once threshold matches land
 // inside window. Owned by a single goroutine: no locking. Escalation (which
@@ -27,6 +40,7 @@ type Rule struct {
 	local    limits                 // agent.yaml's
 	cur      atomic.Pointer[limits] // in force: local, or the central app's (swapped by a pull)
 	report   bool                   // never bans: each match is an event for the central app
+	trusted  []netip.Prefix         // trusted_proxies: a <peer> in them vouches for <ip>
 
 	hits    map[netip.Addr][]hit
 	matched atomic.Int64 // matches since the last heartbeat that got through
@@ -148,10 +162,11 @@ func newRule(rc RuleConfig) (*Rule, error) {
 	}
 	r.cur.Store(&r.local)
 	for _, p := range rc.Patterns {
-		if strings.Count(p, "<ip>") != 1 {
-			return nil, errors.New("pattern must contain <ip> exactly once: " + p)
+		ips, peers := strings.Count(p, "<ip>"), strings.Count(p, "<peer>")
+		if ips > 1 || peers > 1 || ips+peers == 0 {
+			return nil, errors.New("pattern must contain <ip> and/or <peer>, each at most once: " + p)
 		}
-		re, err := regexp.Compile(strings.Replace(p, "<ip>", ipGroup, 1))
+		re, err := regexp.Compile(strings.Replace(strings.Replace(p, "<ip>", ipGroup, 1), "<peer>", peerGroup, 1))
 		if err != nil {
 			return nil, err
 		}
@@ -162,7 +177,7 @@ func newRule(rc RuleConfig) (*Rule, error) {
 
 // Match returns the IP and the pattern (as configured) a line matched.
 func (r *Rule) Match(line string) (netip.Addr, string, bool) {
-	ip, pattern, _, ok := r.matchFields(line)
+	ip, pattern, _, _, ok := r.matchHow(line)
 	return ip, pattern, ok
 }
 
@@ -172,24 +187,68 @@ const maxFieldLen = 255
 // matchFields is Match plus the other named groups of the pattern, (?P<user>\S+)
 // say, as the fields of an event. Empty groups are left out.
 func (r *Rule) matchFields(line string) (netip.Addr, string, map[string]string, bool) {
+	ip, pattern, fields, _, ok := r.matchHow(line)
+	return ip, pattern, fields, ok
+}
+
+// matchHow is matchFields plus how the IP was picked. The first pattern that
+// matches decides. With <peer>, the forwarded <ip> only counts when <peer> is a
+// trusted proxy: anyone reaching the origin directly can write any header, and
+// a ban of the IP they name would block a stranger. An untrusted <peer> is the
+// client, so it is the one counted. A trusted <peer> without a valid <ip> (a
+// proxy's own request) is no hit at all.
+func (r *Rule) matchHow(line string) (netip.Addr, string, map[string]string, string, bool) {
 	for i, re := range r.patterns {
 		m := re.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		ip, err := netip.ParseAddr(m[re.SubexpIndex("ip")])
-		if err != nil {
+		ip, ipErr := group(re, m, "ip")
+		peer, peerErr := group(re, m, "peer")
+		how := viaIP
+		switch {
+		case re.SubexpIndex("peer") < 0:
+			if ipErr != nil {
+				continue
+			}
+		case peerErr != nil:
 			continue
+		case r.trustedProxy(peer):
+			if ipErr != nil {
+				return netip.Addr{}, "", nil, "", false
+			}
+			how = viaProxy
+		default:
+			how = viaPeer
+			if ipErr == nil && ip != peer {
+				how = viaSpoofed
+			}
+			ip = peer
 		}
 		fields := map[string]string{}
 		for j, name := range re.SubexpNames() {
-			if name != "" && name != "ip" && m[j] != "" {
+			if name != "" && name != "ip" && name != "peer" && m[j] != "" {
 				fields[name] = truncate(m[j], maxFieldLen)
 			}
 		}
-		return ip.Unmap().WithZone(""), r.raw[i], fields, true
+		return ip, r.raw[i], fields, how, true
 	}
-	return netip.Addr{}, "", nil, false
+	return netip.Addr{}, "", nil, "", false
+}
+
+// group parses the named IP group of a match; an error when the pattern has
+// none or it isn't an IP.
+func group(re *regexp.Regexp, m []string, name string) (netip.Addr, error) {
+	i := re.SubexpIndex(name)
+	if i < 0 {
+		return netip.Addr{}, errors.New("no " + name)
+	}
+	a, err := netip.ParseAddr(m[i])
+	return a.Unmap().WithZone(""), err
+}
+
+func (r *Rule) trustedProxy(a netip.Addr) bool {
+	return slices.ContainsFunc(r.trusted, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 // Hit records one matching line; once the threshold is reached it returns the

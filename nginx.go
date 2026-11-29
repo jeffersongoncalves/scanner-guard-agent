@@ -67,7 +67,7 @@ func nginxInitCmd(args []string) {
 
 	proxies, err := parseProxies(*proxy)
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("-proxy %v", err)
 	}
 	if err := nginxInit(*dir, proxies, os.Stdout, systemNginx); err != nil {
 		log.Fatal(err)
@@ -77,26 +77,31 @@ func nginxInitCmd(args []string) {
 func parseProxies(list string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for s := range strings.SplitSeq(list, ",") {
-		s = strings.TrimSpace(s)
-		names := []string{s}
-		switch {
-		case s == "":
-			continue
-		case strings.EqualFold(s, "cloudflare"):
-			names = cloudflareRanges
-		}
-		for _, n := range names {
+		for _, n := range namedRanges(s) {
 			p, err := parseTarget(n)
 			if err != nil {
-				return nil, fmt.Errorf("-proxy %q: %w", n, err)
+				return nil, fmt.Errorf("%q: %w", n, err)
 			}
 			if tooBroad(p) {
-				return nil, fmt.Errorf("-proxy %q: too broad, any client could forge its IP", n)
+				return nil, fmt.Errorf("%q: too broad, any client could forge its IP", n)
 			}
 			out = append(out, p)
 		}
 	}
 	return out, nil
+}
+
+// namedRanges expands a name the agent ships the ranges of (cloudflare) and
+// passes an IP or CIDR through, trimmed. Empty: none.
+func namedRanges(s string) []string {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		return nil
+	case strings.EqualFold(s, "cloudflare"):
+		return cloudflareRanges
+	}
+	return []string{s}
 }
 
 // X-Forwarded-For read from the right, skipping trusted proxies, works for one

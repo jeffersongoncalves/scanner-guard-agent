@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -208,19 +209,26 @@ type tally struct {
 	counts   map[netip.Addr]int
 	patterns map[netip.Addr]string   // last pattern matched, sent as matched_value
 	evidence map[netip.Addr][]string // last matching lines, sent as evidence
+	hows     map[netip.Addr]map[string]int
 }
 
 func newTally() *tally {
-	return &tally{counts: map[netip.Addr]int{}, patterns: map[netip.Addr]string{}, evidence: map[netip.Addr][]string{}}
+	return &tally{counts: map[netip.Addr]int{}, patterns: map[netip.Addr]string{}, evidence: map[netip.Addr][]string{}, hows: map[netip.Addr]map[string]int{}}
 }
 
 func (t *tally) add(r *Rule, line string, keepEvidence bool) {
-	ip, p, ok := r.Match(line)
+	ip, p, _, how, ok := r.matchHow(line)
 	if !ok {
 		return
 	}
 	t.counts[ip]++
 	t.patterns[ip] = p
+	if how != viaIP {
+		if t.hows[ip] == nil {
+			t.hows[ip] = map[string]int{}
+		}
+		t.hows[ip][how]++
+	}
 	if keepEvidence {
 		ev := append(t.evidence[ip], truncate(line, maxEvidenceLine))
 		t.evidence[ip] = ev[max(0, len(ev)-maxEvidence):]
@@ -275,10 +283,28 @@ func judge(w io.Writer, rules []*Rule, tallies map[*Rule]*tally, isIgnored func(
 					mark = "  (already banned)"
 				}
 			}
-			fmt.Fprintf(w, "  %6d  %s%s\n", n, ip, mark)
+			fmt.Fprintf(w, "  %6d  %s%s%s\n", n, ip, mark, howNote(t.hows[ip]))
 		}
 	}
 	return bans, ignored
+}
+
+// howNote says which IP of a <peer> pattern was counted and why.
+func howNote(hows map[string]int) string {
+	var parts []string
+	for _, h := range []struct{ how, text string }{
+		{viaProxy, "forwarded by a trusted proxy"},
+		{viaPeer, "direct, not via a trusted proxy"},
+		{viaSpoofed, "direct, its forwarded header ignored: not a trusted proxy"},
+	} {
+		if n := hows[h.how]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, h.text))
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "  [" + strings.Join(parts, "; ") + "]"
 }
 
 // scanAgent builds an agent for test -ban and replay -ban. It loads and saves
