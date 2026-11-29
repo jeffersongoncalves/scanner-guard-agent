@@ -2,6 +2,13 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.18.0 - 2026-11-28
+
+### Changelog
+
+* 831d628eb05cae534445a3d5e97543db7bb962bf: Update CHANGELOG (@github-actions[bot])
+* ca336d1f19a13754fd26dca4ba09ea8766c52b97: fix: a service ufw only opens to chosen IPs is not a public bind (#41) (@jeffersongoncalves)
+
 ## 2.17.0 - 2026-11-28
 
 ### Changelog
@@ -178,6 +185,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -189,6 +197,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -250,6 +259,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
