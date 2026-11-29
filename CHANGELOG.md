@@ -2,6 +2,13 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.16.1 - 2026-11-28
+
+### Changelog
+
+* 74bc0a08425db0267bf3b79da1d2d5fff980520d: Update CHANGELOG (@github-actions[bot])
+* 44dc72abe7e2b29695184d229ed91fd634458b9d: fix: self-update on systemd older than 246 (#40) (@jeffersongoncalves)
+
 ## 2.16.0 - 2026-11-28
 
 ### Changelog
@@ -162,6 +169,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -173,6 +181,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -232,6 +241,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
