@@ -162,6 +162,38 @@ func TestHeartbeatMatchesKeptUntilSent(t *testing.T) {
 	}
 }
 
+// The lines per rule and IP go out with the heartbeat, for the central app's
+// fleet-wide sum, and come back for the next one when it fails.
+func TestHeartbeatCarriesHitsPerIP(t *testing.T) {
+	r := sshRule(t)
+	a := newAgent(&Config{rules: []*Rule{r}}, fakeFirewall{}, newState())
+	ip, other := netip.MustParseAddr("45.135.193.198"), netip.MustParseAddr("2001:db8::7")
+	a.countHit("ssh_bruteforce", ip)
+	a.countHit("ssh_bruteforce", ip)
+	a.countHit("ssh_bruteforce", other)
+
+	hb := a.heartbeat()
+	if got := hb.Hits["ssh_bruteforce"]; got["45.135.193.198"] != 2 || got["2001:db8::7"] != 1 || len(got) != 2 {
+		t.Fatalf("hits = %v", hb.Hits)
+	}
+	if len(a.heartbeat().Hits) != 0 {
+		t.Fatal("hits sent twice")
+	}
+
+	a.countHit("ssh_bruteforce", ip) // while the heartbeat was failing
+	a.unsend(hb)
+	if got := a.heartbeat().Hits["ssh_bruteforce"]; got["45.135.193.198"] != 3 || got["2001:db8::7"] != 1 {
+		t.Fatalf("after a failed heartbeat: %v", got)
+	}
+
+	for i := range maxHitIPs + 10 {
+		a.countHit("flood", netip.AddrFrom4([4]byte{10, byte(i >> 16), byte(i >> 8), byte(i)}))
+	}
+	if n := len(a.heartbeat().Hits["flood"]); n != maxHitIPs {
+		t.Fatalf("%d IPs in one heartbeat, want at most %d", n, maxHitIPs)
+	}
+}
+
 func TestReportRuleNeverBansInJudge(t *testing.T) {
 	r := loginRule(t)
 	tl := newTally()

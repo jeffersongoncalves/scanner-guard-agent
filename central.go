@@ -172,9 +172,12 @@ type Heartbeat struct {
 	StartedAt  time.Time `json:"started_at"`
 	// Matching lines per rule since the last heartbeat that got through
 	// (ignored IPs left out, except on report rules).
-	Matches   map[string]int64 `json:"matches"`
-	OS        string           `json:"os,omitempty"`
-	Addresses []string         `json:"addresses"`
+	Matches map[string]int64 `json:"matches"`
+	// Lines per banning rule and IP since the last heartbeat that got through
+	// (ignored IPs left out), for the central app's fleet-wide thresholds.
+	Hits      map[string]map[string]int `json:"hits"`
+	OS        string                    `json:"os,omitempty"`
+	Addresses []string                  `json:"addresses"`
 	// Why the last update the central app asked for failed, "" if none did.
 	UpdateError string `json:"update_error,omitempty"`
 }
@@ -228,6 +231,7 @@ func (c *Central) Heartbeat(ctx context.Context, h Heartbeat) error {
 		"active_bans":  h.ActiveBans,
 		"started_at":   h.StartedAt.Format(time.RFC3339),
 		"matches":      h.Matches,
+		"hits":         h.Hits,
 		"os":           h.OS,
 		"addresses":    h.Addresses,
 		"update_error": h.UpdateError,
