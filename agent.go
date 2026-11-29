@@ -30,6 +30,7 @@ type Agent struct {
 	covered   map[netip.Prefix]time.Time        // the pulled entries the firewall took: decide() skips their IPs
 	fleet     map[string]map[netip.Addr]offense // reason -> IP: the highest offense on any server, from the last pull
 	events    map[string]time.Time              // event key -> when it was last sent (see eventEvery)
+	hits      map[string]map[netip.Addr]int     // rule -> IP -> lines since the last heartbeat, for the fleet's sum
 
 	eventsOff atomic.Bool    // the central app has no /events: stop sending
 	reports   sync.WaitGroup // in-flight central reports; one-shot commands wait on it
@@ -171,6 +172,7 @@ func (a *Agent) watch(ctx context.Context, r *Rule) {
 				continue
 			}
 			r.matched.Add(1)
+			a.countHit(r.Name, ip)
 			if hits, evidence, trip := r.Hit(ip, now, line); trip {
 				if b, ok := a.decide(r, ip, pattern, hits, now); ok {
 					b.Evidence = evidence
@@ -481,9 +483,40 @@ func (a *Agent) heartbeat() Heartbeat {
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	hits := map[string]map[string]int{}
+	for rule, ips := range a.hits {
+		hits[rule] = make(map[string]int, len(ips))
+		for ip, n := range ips {
+			hits[rule][ip.String()] = n
+		}
+	}
+	a.hits = nil
 	// Everything the firewall blocks: this server's bans plus the pulled ones.
 	return Heartbeat{Version: version, Rules: rules, ActiveBans: len(a.blockedLocked(time.Now())), StartedAt: a.started, Matches: matches,
-		OS: osName("/etc/os-release"), Addresses: hostAddresses(), UpdateError: a.updateErr}
+		Hits: hits, OS: osName("/etc/os-release"), Addresses: hostAddresses(), UpdateError: a.updateErr}
+}
+
+// The most IPs per rule a heartbeat carries (the central app takes 5000):
+// past that, new IPs wait for the next one.
+const maxHitIPs = 5000
+
+// countHit remembers one line of a banning rule for an IP, sent with the next
+// heartbeat: the central app adds every server's up (fleet.rules), so a
+// scanner spreading a few lines over many servers is still banned.
+func (a *Agent) countHit(rule string, ip netip.Addr) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.hits == nil {
+		a.hits = map[string]map[netip.Addr]int{}
+	}
+	ips := a.hits[rule]
+	if ips == nil {
+		ips = map[netip.Addr]int{}
+		a.hits[rule] = ips
+	}
+	if _, seen := ips[ip]; seen || len(ips) < maxHitIPs {
+		ips[ip]++
+	}
 }
 
 // osName is PRETTY_NAME from os-release ("Ubuntu 22.04.5 LTS"), or "".
@@ -515,6 +548,15 @@ func hostAddresses() []string {
 func (a *Agent) unsend(h Heartbeat) {
 	for _, r := range a.cfg.rules {
 		r.matched.Add(h.Matches[r.Name])
+	}
+	for rule, ips := range h.Hits {
+		for s, n := range ips {
+			if ip, err := netip.ParseAddr(s); err == nil {
+				for range n {
+					a.countHit(rule, ip)
+				}
+			}
+		}
 	}
 }
 
