@@ -139,9 +139,12 @@ func (a *Agent) restore(now time.Time) {
 
 func (a *Agent) watch(ctx context.Context, r *Rule) {
 	lines := make(chan string, 256)
-	if r.file != "" {
+	switch {
+	case r.file != "":
 		go tailFile(ctx, r.file, lines)
-	} else {
+	case r.docker != nil:
+		go tailDocker(ctx, r.docker, lines)
+	default:
 		go tailJournal(ctx, r.journald, lines)
 	}
 

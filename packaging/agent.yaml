@@ -96,3 +96,13 @@ rules:
   #   threshold: 5
   #   window: 10m
   #   ban: [1d, 7d, 30d]
+
+  # Containers (Traefik, nginx, apps a PaaS redeploys), by name (globs) and/or
+  # label; followed again on every redeploy. Uses the Docker socket: see the README.
+  # - name: not_found_flood
+  #   docker: [traefik]                  # or app-*; or docker_label: com.example.scan=true
+  #   patterns:
+  #     - '"request_Cf-Connecting-Ip":"<ip>".*"DownstreamStatus":404'
+  #   threshold: 30
+  #   window: 1m
+  #   ban: [1h, 1d, 7d]

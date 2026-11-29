@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -87,6 +88,9 @@ func replayCmd(args []string) {
 // replayRule counts the past lines of r from its own source.
 func replayRule(r *Rule, since time.Time, keepEvidence bool) (*tally, error) {
 	t := newTally()
+	if r.docker != nil {
+		return t, replayDocker(r, since, t, keepEvidence)
+	}
 	var in io.ReadCloser
 	var cmd *exec.Cmd
 	if r.file != "" {
@@ -124,4 +128,30 @@ func replayRule(r *Rule, since time.Time, keepEvidence bool) (*tally, error) {
 		}
 	}
 	return t, err
+}
+
+// replayDocker counts the lines each running container of r logged since then
+// (`docker logs --since`, stdout and stderr). A container already replaced by
+// a redeploy took its logs with it.
+func replayDocker(r *Rule, since time.Time, t *tally, keepEvidence bool) error {
+	ctx := context.Background()
+	cs, err := r.docker.containers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cs {
+		lines := make(chan string, 256)
+		done := make(chan error, 1)
+		go func() {
+			done <- streamLines(ctx, dockerCommand(ctx, "logs", "--since="+since.UTC().Format(time.RFC3339), c.id), lines)
+			close(lines)
+		}()
+		for line := range lines {
+			t.add(r, line, keepEvidence)
+		}
+		if err := <-done; err != nil {
+			return fmt.Errorf("docker logs %s: %w", c.name, err)
+		}
+	}
+	return nil
 }
