@@ -277,6 +277,17 @@ sudo scanner-guard-agent monitor ssh-logins off
 
 `on` writes the rule to `rules.d/ssh_login.yaml` next to the config (left out again if the config no
 longer loads with it), `off` deletes it, and both restart a running agent (`-no-restart` to skip).
+
+`bad-requests` bans who sends nginx something that isn't HTTP: a TLS handshake or other bytes on port
+80, binary probes. Those get a 400 before any `nginx-init` rule runs, so `web_attack` never sees them.
+It reads `/var/log/nginx/access.log` and counts a 400 whose request line starts with an escaped byte
+(`"\x16\x03\x01..."`) or a character no HTTP method starts with; an empty request (a browser's
+preconnect) and a well-formed request answered 400 don't count. 3 in 10 minutes, banned 1d, 7d, 30d.
+Check it first with `scanner-guard-agent replay -rule bad_request` once it is on.
+
+```bash
+sudo scanner-guard-agent monitor bad-requests on
+```
 Every `rules.d/*.yaml` file adds its `rules:` to the config's, so hand-written rules can live there
 too. A monitor whose rule is already in `agent.yaml` is reported as on; turn that one off there.
 
