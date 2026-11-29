@@ -82,7 +82,7 @@ Usage:
                                                                    the rules over the past logs: who would be banned (-ban: ban them)
   scanner-guard-agent test   [-config FILE] [-rule NAME] [-ban] LOGFILE|-
   scanner-guard-agent monitor [-config FILE] [-no-restart] [NAME on|off]
-                                                                   ready-made monitors (ssh-logins), on or off
+                                                                   ready-made rules (ssh-logins, bad-requests), on or off
 
   scanner-guard-agent nginx-init    [-dir DIR] [-proxy cloudflare,CIDR,...]
   scanner-guard-agent nginx-test    [-dir DIR] [-with cms,...] ACCESSLOG|-

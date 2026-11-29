@@ -15,7 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// monitors are ready-made report rules, switched on and off by
+// monitors are ready-made rules, switched on and off by
 // `scanner-guard-agent monitor NAME on|off` as one file in rules.d, so a server
 // gets them without editing its agent.yaml.
 var monitors = map[string]struct {
@@ -35,7 +35,28 @@ rules:
       - 'Accepted (?P<method>\S+) for (?P<user>\S+) from <ip> port \d+ ssh2(?:: \S+ (?P<key>SHA256:\S+))?'
 `,
 	},
+	"bad-requests": {
+		about: "ban who sends nginx requests that aren't HTTP (a TLS handshake or bytes on port 80, a probe): 400 with a garbage request line",
+		rule:  "bad_request",
+		yaml:  badRequestRule,
+	},
 }
+
+// The request line of a 400 starts with an escaped byte ("\x16\x03\x01": TLS
+// on port 80, RDP, binary probes) or a character no HTTP method starts with.
+// An empty request ("" or "-", a browser's preconnect closed unused) and a
+// well-formed request answered 400 don't match. An optional server name
+// before the IP, as some log formats write it.
+const badRequestRule = `# Written by scanner-guard-agent monitor bad-requests on; "off" deletes it.
+rules:
+  - name: bad_request
+    file: /var/log/nginx/access.log
+    patterns:
+      - '^(?:\S+ )?<ip> - \S+ \[[^\]]+\] "(?:\\x[0-9A-Fa-f]{2}|[^"A-Z-])[^"]*" 400 '
+    threshold: 3
+    window: 10m
+    ban: [1d, 7d, 30d]
+`
 
 func monitorCmd(args []string) {
 	fs := flag.NewFlagSet("monitor", flag.ExitOnError)

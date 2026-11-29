@@ -51,6 +51,39 @@ func TestMonitorOnOff(t *testing.T) {
 	}
 }
 
+// The bad-requests preset bans garbage on nginx (a TLS handshake on port 80),
+// never a browser's empty preconnect nor a well-formed request answered 400.
+func TestBadRequestsPreset(t *testing.T) {
+	f := monitorConfig(t, monitorBase)
+	if _, changed, err := monitorSet(f, "bad-requests", true); err != nil || !changed {
+		t.Fatalf("on: changed=%v err=%v", changed, err)
+	}
+	cfg, err := loadConfig(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := cfg.rules[1]
+	if r.Name != "bad_request" || r.report || r.file != "/var/log/nginx/access.log" {
+		t.Fatalf("rule = %+v", r)
+	}
+
+	for line, want := range map[string]string{
+		`107.150.96.194 - - [28/Nov/2026:21:45:01 -0300] "\x16\x03\x01\x00\xF7\x01\x00\x00\xF3\x03" 400 157 "-" "-"`: "107.150.96.194",
+		`adcondo.example 107.150.96.194 - - [28/Nov/2026:21:45:01 -0300] "\x03\x00\x00/*\xE0" 400 157 "-" "-"`:       "107.150.96.194",
+		`2001:db8::7 - - [28/Nov/2026:21:45:01 -0300] "\x16\x03\x01" 400 157 "-" "-"`:                                "2001:db8::7",
+		`198.51.100.9 - - [28/Nov/2026:21:45:01 -0300] "{\x22id\x22:1}" 400 157 "-" "-"`:                             "198.51.100.9",
+		`198.51.100.1 - - [28/Nov/2026:21:45:01 -0300] "" 400 0 "-" "-"`:                                             "",
+		`198.51.100.2 - - [28/Nov/2026:21:45:01 -0300] "-" 400 0 "-" "-"`:                                            "",
+		`198.51.100.3 - - [28/Nov/2026:21:45:01 -0300] "GET /a b HTTP/1.1" 400 157 "-" "curl"`:                       "",
+		`198.51.100.4 - - [28/Nov/2026:21:45:01 -0300] "\x16\x03\x01" 200 157 "-" "-"`:                               "",
+	} {
+		ip, _, ok := r.Match(line)
+		if got := map[bool]string{true: ip.String(), false: ""}[ok]; got != want {
+			t.Errorf("%s: got %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestMonitorRuleInMainConfig(t *testing.T) {
 	f := monitorConfig(t, monitorBase+"  - {name: ssh_login, journald: [ssh.service], report: true, patterns: ['from <ip>']}\n")
 
