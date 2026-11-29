@@ -66,13 +66,14 @@ func findings(s Snapshot, f facts, now time.Time) []Finding {
 
 // publicBinds: a non-web service on every address. A database or cache is
 // critical, anything else high. sshd is left out: it is meant to be reached
-// (and the agent's own ssh rule guards it).
+// (and the agent's own ssh rule guards it). So is a service ufw only lets
+// chosen addresses reach (Service.Firewall).
 func publicBinds(svcs []Service) []Finding {
 	var out []Finding
 	binds := map[string][]string{}
 	var keys []string
 	for _, s := range svcs {
-		if s.Bind != "0.0.0.0" && s.Bind != "::" || s.Port == 80 || s.Port == 443 || s.Name == "sshd" {
+		if !publicBind(s.Bind) || s.Port == 80 || s.Port == 443 || s.Name == "sshd" || s.Firewall != "" {
 			continue
 		}
 		key := s.Name + ":" + strconv.Itoa(s.Port)

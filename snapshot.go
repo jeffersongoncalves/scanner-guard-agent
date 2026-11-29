@@ -75,6 +75,9 @@ type Service struct {
 	Bind     string `json:"bind"`
 	Version  string `json:"version"`
 	Manager  string `json:"manager"` // systemd, supervisor, docker, "" unknown
+	// Bound to every address but only reachable from a closed list: "ufw:
+	// 10.0.0.5". Empty: no firewall restricts it, as far as the agent can tell.
+	Firewall string `json:"firewall,omitempty"`
 }
 
 // System is a site (a web server vhost) or a worker (a supervisor program).
@@ -177,6 +180,7 @@ func (c *collector) collect(cfg *Config, now time.Time) Snapshot {
 	s.Metrics, s.Host.MemGB, f.disks = c.metrics()
 	var listening map[int]bool
 	s.Services, listening = c.services()
+	c.firewalled(s.Services)
 	s.Systems, f.certs = c.systems()
 	s.Dependencies = c.dependencies(s.Systems, listening)
 	if slices.ContainsFunc(s.Services, func(sv Service) bool { return isRedis(sv.Name) }) {
