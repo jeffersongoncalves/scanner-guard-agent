@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +26,10 @@ type Config struct {
 	Central  CentralConfig `yaml:"central"`
 	Firewall string        `yaml:"firewall"`
 	Ignore   []string      `yaml:"ignore"`
-	Rules    []RuleConfig  `yaml:"rules"`
+	// Proxies whose forwarded client IP (a pattern's <ip> next to <peer>) is
+	// believed: cloudflare, IPs or CIDRs. Any other <peer> is the client itself.
+	TrustedProxies []string     `yaml:"trusted_proxies"`
+	Rules          []RuleConfig `yaml:"rules"`
 
 	Denylists []DenylistConfig `yaml:"denylists"`
 
@@ -165,11 +169,17 @@ func loadConfig(path string) (*Config, error) {
 	}
 
 	for _, s := range append(alwaysIgnore, cfg.Ignore...) {
-		p, err := parseTarget(s)
-		if err != nil {
-			return nil, fmt.Errorf("ignore %q: %w", s, err)
+		for _, n := range namedRanges(s) {
+			p, err := parseTarget(n)
+			if err != nil {
+				return nil, fmt.Errorf("ignore %q: %w", n, err)
+			}
+			cfg.ignore = append(cfg.ignore, p)
 		}
-		cfg.ignore = append(cfg.ignore, p)
+	}
+	trusted, err := parseProxies(strings.Join(cfg.TrustedProxies, ","))
+	if err != nil {
+		return nil, fmt.Errorf("trusted_proxies: %w", err)
 	}
 
 	if cfg.Central.URL != "" {
@@ -211,6 +221,10 @@ func loadConfig(path string) (*Config, error) {
 		if err != nil {
 			return nil, fmt.Errorf("rule %q: %w", rc.Name, err)
 		}
+		if len(trusted) == 0 && slices.ContainsFunc(rc.Patterns, func(p string) bool { return strings.Contains(p, "<peer>") && strings.Contains(p, "<ip>") }) {
+			log.Printf("rule %q: no trusted_proxies, so <ip> next to <peer> never counts, only <peer>", rc.Name)
+		}
+		r.trusted = trusted
 		cfg.rules = append(cfg.rules, r)
 	}
 

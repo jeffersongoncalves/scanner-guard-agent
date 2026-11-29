@@ -117,8 +117,38 @@ rules:
   rule follows.
 - The agent runs as root, which can use the Docker socket. That access is root-equivalent: the
   source is opt-in, nothing reads Docker unless a rule says so. The `docker` CLI must be installed.
-- Behind a proxy or CDN, the client IP is the pattern's job (`Cf-Connecting-Ip`,
-  `X-Forwarded-For`), with the proxy's ranges in `ignore`.
+- Behind a proxy or CDN, use `<peer>` and `trusted_proxies` (below).
+
+### Behind a proxy or CDN: `<peer>` and `trusted_proxies`
+
+Behind a CDN the client's IP is in a header (`Cf-Connecting-Ip`, `X-Forwarded-For`), which is only
+true when the request came through the CDN: anyone hitting the origin directly can name any IP in
+it and, without a check, get a stranger banned (on every server, with a central app). Capture the
+connection's address as `<peer>` next to the header's `<ip>`, and list the proxies you trust:
+
+```yaml
+trusted_proxies: [cloudflare, 172.16.0.0/12]   # cloudflare: the ranges the agent ships
+ignore: [cloudflare]                            # names work in ignore too
+
+rules:
+  - name: not_found_flood
+    file: /var/log/traefik/access.log
+    patterns:
+      - '"ClientHost":"<peer>".*"DownstreamStatus":404.*"request_Cf-Connecting-Ip":"<ip>"'
+      - '"ClientHost":"<peer>".*"DownstreamStatus":404'
+    threshold: 30
+    window: 1m
+    ban: [1h, 1d, 7d]
+```
+
+- `<peer>` a trusted proxy: `<ip>` is counted. Without a valid `<ip>` (the proxy's own request),
+  nothing is.
+- `<peer>` anything else: `<peer>` is counted, it is the client. A forwarded `<ip>` it sent is
+  ignored, never banned.
+- A pattern with `<ip>` only works as before. The first pattern that matches decides.
+- `test` and `replay` say per IP how it was counted (`forwarded by a trusted proxy`, `direct`, or
+  `its forwarded header ignored`).
+- Ranges as broad as `/8` (IPv4) or `/16` (IPv6) are refused.
 
 Then start it:
 
