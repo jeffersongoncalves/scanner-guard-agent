@@ -2,6 +2,13 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.20.0 - 2026-11-28
+
+### Changelog
+
+* 012cbf0009316b6e3bac8f2fd3b6cc80964e5ea2: Update CHANGELOG (@github-actions[bot])
+* 6966c39038c8c1dafba92ff7a5c30aa66f928dc6: feat: send the lines per rule and IP with the heartbeat, for the fleet's sum (#43) (@jeffersongoncalves)
+
 ## 2.19.0 - 2026-11-28
 
 ### Changelog
@@ -194,6 +201,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -205,6 +213,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -268,6 +277,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
