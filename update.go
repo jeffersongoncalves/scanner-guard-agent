@@ -152,8 +152,10 @@ func (u *updater) update(ctx context.Context, v string) error {
 		}
 		// install.sh's layout: the binary where it runs from, and the unit it
 		// wrote in /etc/systemd/system pointing to it (a packaged unit is the package's).
+		// -p and the prefix cut, not -P/--value: systemd before 246 (Ubuntu 20.04,
+		// CentOS 7) has neither -P nor, before 230, --value.
 		script = "install -m 0755 " + shellQuote(bin) + " " + shellQuote(u.exe) +
-			` && UNIT=$(systemctl show -P FragmentPath scanner-guard-agent.service)` +
+			` && UNIT=$(systemctl show -p FragmentPath scanner-guard-agent.service | sed 's/^FragmentPath=//')` +
 			` && case "$UNIT" in /etc/systemd/system/*) sed "s#/usr/bin/scanner-guard-agent#` + u.exe + `#" ` + shellQuote(unit) + ` > "$UNIT" ;; esac`
 	}
 	script += " && systemctl daemon-reload && systemctl restart scanner-guard-agent.service"

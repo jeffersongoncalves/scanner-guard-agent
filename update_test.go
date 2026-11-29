@@ -152,6 +152,8 @@ func TestUpdateWithInstallShBinary(t *testing.T) {
 	}
 	for _, part := range []string{
 		"install -m 0755 '" + bin + "' '/usr/local/bin/scanner-guard-agent'",
+		// Old systemd (before 246) has no -P: the property is cut from -p's "FragmentPath=...".
+		`UNIT=$(systemctl show -p FragmentPath scanner-guard-agent.service | sed 's/^FragmentPath=//')`,
 		`/etc/systemd/system/*) sed "s#/usr/bin/scanner-guard-agent#/usr/local/bin/scanner-guard-agent#"`,
 		"systemctl restart scanner-guard-agent.service",
 	} {
