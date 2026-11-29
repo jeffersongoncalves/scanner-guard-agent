@@ -102,12 +102,13 @@ rules:
   # Behind a CDN: <peer> is the connection, <ip> the client it forwards. <ip>
   # only counts when <peer> is in trusted_proxies (top level, e.g.
   # trusted_proxies: [cloudflare]); anyone else is counted as <peer> itself, so a
-  # forged header never gets a stranger banned.
+  # forged header never gets a stranger banned. In Traefik's log the connection
+  # is ClientAddr; ClientHost is already the client.
   # - name: not_found_flood
   #   docker: [traefik]                  # or app-*; or docker_label: com.example.scan=true
   #   patterns:
-  #     - '"ClientHost":"<peer>".*"DownstreamStatus":404.*"request_Cf-Connecting-Ip":"<ip>"'
-  #     - '"ClientHost":"<peer>".*"DownstreamStatus":404'
+  #     - '"ClientAddr":"\[?<peer>\]?:\d+".*"DownstreamStatus":404.*"request_Cf-Connecting-Ip":"<ip>"'
+  #     - '"ClientAddr":"\[?<peer>\]?:\d+".*"DownstreamStatus":404'
   #   threshold: 30
   #   window: 1m
   #   ban: [1h, 1d, 7d]

@@ -134,12 +134,18 @@ rules:
   - name: not_found_flood
     file: /var/log/traefik/access.log
     patterns:
-      - '"ClientHost":"<peer>".*"DownstreamStatus":404.*"request_Cf-Connecting-Ip":"<ip>"'
-      - '"ClientHost":"<peer>".*"DownstreamStatus":404'
+      - '"ClientAddr":"\[?<peer>\]?:\d+".*"DownstreamStatus":404.*"request_Cf-Connecting-Ip":"<ip>"'
+      - '"ClientAddr":"\[?<peer>\]?:\d+".*"DownstreamStatus":404'
     threshold: 30
     window: 1m
     ban: [1h, 1d, 7d]
 ```
+
+In Traefik's JSON log the connection is `ClientAddr` (`ip:port`, an IPv6 one in `[]`), not
+`ClientHost`: with `forwardedHeaders.trustedIPs` set, Traefik already rewrote `ClientHost` to the
+client, so a `<peer>` there would always be the client and check nothing. A 404 rule also catches
+real visitors on a page with broken images or assets: keep the threshold well above what one page
+load misses, or leave asset paths out of the pattern.
 
 - `<peer>` a trusted proxy: `<ip>` is counted. Without a valid `<ip>` (the proxy's own request),
   nothing is.

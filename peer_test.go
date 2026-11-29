@@ -60,6 +60,34 @@ func TestPeerDecidesWhichIPCounts(t *testing.T) {
 	}
 }
 
+// Real Traefik lines (trimmed) behind Cloudflare: ClientAddr is the edge with
+// its port, an IPv6 one in []; ClientHost is already the client.
+func TestPeerFromTraefikClientAddr(t *testing.T) {
+	r, err := newRule(RuleConfig{
+		Name: "not_found_flood", File: "/x", Threshold: 30, Window: Duration(time.Minute), Ban: []Duration{Duration(time.Hour)},
+		Patterns: []string{
+			`"ClientAddr":"\[?<peer>\]?:\d+".*"DownstreamStatus":404.*"request_Cf-Connecting-Ip":"<ip>"`,
+			`"ClientAddr":"\[?<peer>\]?:\d+".*"DownstreamStatus":404`,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.trusted, _ = parseProxies("cloudflare")
+
+	for line, want := range map[string]string{
+		`{"ClientAddr":"172.71.147.112:14064","ClientHost":"17.166.25.175","DownstreamStatus":404,"request_Cf-Connecting-Ip":"17.166.25.175"}`:                      "17.166.25.175 " + viaProxy,
+		`{"ClientAddr":"104.23.243.88:14125","ClientHost":"2600:1f16:743:ac02::f64a","DownstreamStatus":404,"request_Cf-Connecting-Ip":"2600:1f16:743:ac02::f64a"}`: "2600:1f16:743:ac02::f64a " + viaProxy,
+		`{"ClientAddr":"[2606:4700::1]:443","ClientHost":"203.0.113.7","DownstreamStatus":404,"request_Cf-Connecting-Ip":"203.0.113.7"}`:                            "203.0.113.7 " + viaProxy,
+		`{"ClientAddr":"198.51.100.9:50000","ClientHost":"198.51.100.9","DownstreamStatus":404,"request_Cf-Connecting-Ip":"192.0.2.55"}`:                            "198.51.100.9 " + viaSpoofed,
+	} {
+		ip, _, _, how, ok := r.matchHow(line)
+		if got := ip.String() + " " + how; !ok || got != want {
+			t.Errorf("%s: got %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestPeerWithoutTrustedProxiesNeverBelievesTheHeader(t *testing.T) {
 	r := peerRule(t)
 	if ip, _, _, how, _ := r.matchHow(viaCloudflare); ip.String() != "172.70.1.2" || how != viaSpoofed {
