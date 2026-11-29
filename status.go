@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -78,7 +79,10 @@ func writeStatus(w io.Writer, cfg *Config, st *state, service string, sets map[s
 	applyRuleSettings(cfg.rules, st.Rules, func(string, ...any) {}) // what the running agent uses
 	for _, r := range cfg.rules {
 		src := r.file
-		if src == "" {
+		switch {
+		case r.docker != nil:
+			src = r.docker.String() + " " + attachedContainers(r.docker)
+		case src == "":
 			src = "journald " + strings.Join(r.journald, ",")
 		}
 		if r.report {
@@ -141,6 +145,25 @@ func writeStatus(w io.Writer, cfg *Config, st *state, service string, sets map[s
 			fmt.Fprintf(w, "  %s: updated %s ago\n", d.Path, now.Sub(fi.ModTime()).Round(time.Second))
 		}
 	}
+}
+
+// attachedContainers: the containers a docker rule follows right now, as the
+// running agent lists them.
+func attachedContainers(d *dockerSource) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cs, err := d.containers(ctx)
+	switch {
+	case err != nil:
+		return "(" + err.Error() + ")"
+	case len(cs) == 0:
+		return "(no running container matches)"
+	}
+	names := make([]string, len(cs))
+	for i, c := range cs {
+		names[i] = c.name
+	}
+	return "(following " + strings.Join(names, ", ") + ")"
 }
 
 // shortDur prints 24h as 1d, 1h0m0s as 1h.

@@ -21,6 +21,7 @@ type Rule struct {
 	Name     string
 	file     string
 	journald []string
+	docker   *dockerSource
 	patterns []*regexp.Regexp
 	raw      []string
 	local    limits                 // agent.yaml's
@@ -101,11 +102,21 @@ type Ban struct {
 }
 
 func newRule(rc RuleConfig) (*Rule, error) {
+	docker, err := newDockerSource(rc.Docker, rc.DockerLabel)
+	if err != nil {
+		return nil, err
+	}
+	sources := 0
+	for _, set := range []bool{rc.File != "", len(rc.Journald) > 0, docker != nil} {
+		if set {
+			sources++
+		}
+	}
 	switch {
 	case rc.Name == "" || len(rc.Name) > 30:
 		return nil, errors.New("name is required, at most 30 characters (the central app's limit)")
-	case (rc.File == "") == (len(rc.Journald) == 0):
-		return nil, errors.New("set exactly one of file or journald")
+	case sources != 1:
+		return nil, errors.New("set exactly one of file, journald or docker (docker_label)")
 	case len(rc.Patterns) == 0:
 		return nil, errors.New("no patterns")
 	case rc.Report && (rc.Threshold != 0 || rc.Window != 0 || len(rc.Ban) != 0):
@@ -123,6 +134,7 @@ func newRule(rc RuleConfig) (*Rule, error) {
 		Name:     rc.Name,
 		file:     rc.File,
 		journald: rc.Journald,
+		docker:   docker,
 		raw:      rc.Patterns,
 		local:    limits{threshold: rc.Threshold, window: time.Duration(rc.Window)},
 		report:   rc.Report,

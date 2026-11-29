@@ -60,13 +60,17 @@ func (c CentralConfig) snapshotsOn() bool  { return c.Snapshots == nil || *c.Sna
 func (c CentralConfig) autoUpdateOn() bool { return c.AutoUpdate == nil || *c.AutoUpdate }
 
 type RuleConfig struct {
-	Name      string     `yaml:"name"`
-	File      string     `yaml:"file"`
-	Journald  []string   `yaml:"journald"`
-	Patterns  []string   `yaml:"patterns"`
-	Threshold int        `yaml:"threshold"`
-	Window    Duration   `yaml:"window"`
-	Ban       []Duration `yaml:"ban"`
+	Name     string   `yaml:"name"`
+	File     string   `yaml:"file"`
+	Journald []string `yaml:"journald"`
+	// Docker follows containers by name (globs: app-*) and/or DockerLabel
+	// (key=value), through the docker CLI: it needs the Docker socket.
+	Docker      []string   `yaml:"docker"`
+	DockerLabel string     `yaml:"docker_label"`
+	Patterns    []string   `yaml:"patterns"`
+	Threshold   int        `yaml:"threshold"`
+	Window      Duration   `yaml:"window"`
+	Ban         []Duration `yaml:"ban"`
 	// Report sends each match to the central app as an event (an accepted SSH
 	// login, say) instead of counting it toward a ban.
 	Report bool `yaml:"report"`

@@ -19,7 +19,7 @@ sshd / nginx / postfix logs ──► agent ──► nftables (local drop)
 ```
 
 - No runtime dependencies: one binary (`CGO_ENABLED=0`), linux amd64 and arm64.
-- Reads journald (through `journalctl`) or plain files, and follows logrotate and copytruncate.
+- Reads journald (through `journalctl`), plain files (following logrotate and copytruncate) or Docker containers by name or label (following redeploys).
 - Generic rules: regex patterns with an `<ip>` placeholder, threshold, window and an escalation ladder.
 - Uses its own nftables table (`inet scanner_guard`) and never touches your other rules. It coexists with fail2ban.
 - Drops in `prerouting`, before Docker's DNAT, so a ban also covers published container ports.
@@ -92,7 +92,33 @@ sudo scanner-guard-agent replay -ban
 
 The window is ignored here, so hits spread over the whole period count together. Narrow
 `-since` if that bans too much. `test` does the same with a log you pass yourself
-(`journalctl ... | scanner-guard-agent test [-ban] -`).
+(`journalctl ... | scanner-guard-agent test [-ban] -`, or `docker logs --since 1d traefik 2>&1 | ...`).
+
+### Docker containers
+
+When the web stack runs in containers (Traefik, nginx, apps a PaaS such as Coolify or Dokku
+redeploys), a rule can read them with `docker` (container names, globs allowed) and/or
+`docker_label` instead of `file` or `journald`:
+
+```yaml
+rules:
+  - name: not_found_flood
+    docker: [traefik]                  # or [app-*]; or docker_label: com.example.scan=true
+    patterns: ['"request_Cf-Connecting-Ip":"<ip>".*"DownstreamStatus":404']
+    threshold: 30
+    window: 1m
+    ban: [1h, 1d, 7d]
+```
+
+- It follows `docker logs --follow` (stdout and stderr) of every running container that matches,
+  listing them again every 10 seconds and whenever one stops: the new container of a redeploy is
+  picked up from its first line, a follow that broke off resumes where it stopped.
+- `replay` reads `docker logs --since` of the matching containers; `status` shows which ones a
+  rule follows.
+- The agent runs as root, which can use the Docker socket. That access is root-equivalent: the
+  source is opt-in, nothing reads Docker unless a rule says so. The `docker` CLI must be installed.
+- Behind a proxy or CDN, the client IP is the pattern's job (`Cf-Connecting-Ip`,
+  `X-Forwarded-For`), with the proxy's ranges in `ignore`.
 
 Then start it:
 
