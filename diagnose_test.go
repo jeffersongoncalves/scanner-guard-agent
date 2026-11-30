@@ -132,4 +132,14 @@ func TestDiagnoseNetworkWithoutRawSockets(t *testing.T) {
 	if d.pingOK != nil || strings.Contains(out, "filter ICMP") || strings.Contains(out, "Failure to open") {
 		t.Fatalf("a ping never sent is not a ping without reply:\n%s", out)
 	}
+
+	// Socket opened, sends refused (OUTPUT firewall): a result, statistics kept.
+	b.Reset()
+	d = &diagnosis{w: &b, ip: netip.MustParseAddr("203.0.113.9"), packets: -1, run: fakeRun(map[string]string{
+		"ping": "ping: sendmsg: Operation not permitted\n4 packets transmitted, 0 received, 100% packet loss, time 3060ms\n",
+	}, map[string]bool{"ping": true})}
+	d.network()
+	if out := b.String(); d.pingOK == nil || *d.pingOK || !strings.Contains(out, "100% packet loss") {
+		t.Fatalf("send failure is a ping result:\n%s", out)
+	}
 }
