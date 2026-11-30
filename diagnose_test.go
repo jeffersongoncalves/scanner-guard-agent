@@ -110,3 +110,26 @@ func TestDiagnoseVerdict(t *testing.T) {
 		t.Fatalf("packets arrive:\n%s", out)
 	}
 }
+
+// Without CAP_NET_RAW (agent 2.20.0's unit on Ubuntu 20.04 and older) ping and
+// mtr can't open their socket: no false "no ping reply", and tracepath traces.
+func TestDiagnoseNetworkWithoutRawSockets(t *testing.T) {
+	var b strings.Builder
+	d := &diagnosis{w: &b, ip: netip.MustParseAddr("203.0.113.9"), packets: -1, run: fakeRun(map[string]string{
+		"ping":      "ping: socket: Operation not permitted\n",
+		"mtr":       "mtr-packet: Failure to open IPv4 sockets: Permission denied\nmtr: Failure to start mtr-packet: Invalid argument\n",
+		"tracepath": " 1:  10.166.121.254  0.4ms\n 2:  203.0.113.9  17.0ms reached\n",
+	}, map[string]bool{"ping": true, "mtr": true})}
+	d.network()
+	d.verdict()
+	out := b.String()
+
+	for _, want := range []string{"ping:      not allowed to open its socket (ping: socket: Operation not permitted)", "mtr: not allowed to open its socket", "tracepath:", "203.0.113.9  17.0ms reached"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q:\n%s", want, out)
+		}
+	}
+	if d.pingOK != nil || strings.Contains(out, "filter ICMP") || strings.Contains(out, "Failure to open") {
+		t.Fatalf("a ping never sent is not a ping without reply:\n%s", out)
+	}
+}

@@ -14,8 +14,9 @@ StateDirectoryMode=0700
 
 # Root for nft and the logs, but only these capabilities. CAP_SYS_PTRACE: the
 # snapshot reads which process listens on each port (ss -p, /proc/PID/exe),
-# read-only.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+# read-only. CAP_NET_RAW: diagnose's ping and mtr (raw ICMP where the kernel
+# has no unprivileged ping, Ubuntu 20.04 and older).
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
 NoNewPrivileges=yes
 ProtectSystem=strict
 # Read-only: the snapshot reads the database and Redis host of the sites'
