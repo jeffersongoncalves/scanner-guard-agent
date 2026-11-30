@@ -2,6 +2,13 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.20.2 - 2026-11-30
+
+### Changelog
+
+* 2880772fdaaacf5771184406c7d1c2a2f7b6f02f: Update CHANGELOG (@github-actions[bot])
+* 36ad47d49d1283ebbef48ccc46b5c1b00518e68a: fix(diagnose): only socket-open errors mean ping/mtr measured nothing (#45) (@jeffersongoncalves)
+
 ## 2.20.1 - 2026-11-30
 
 ### Changelog
@@ -210,6 +217,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -221,6 +229,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -286,6 +295,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
