@@ -256,17 +256,26 @@ func (d *diagnosis) network() {
 	}
 
 	out, err := d.run(15*time.Second, "ping", "-c", "4", "-W", "2", d.ip.String())
-	if errors.Is(err, errNotInstalled) {
+	switch {
+	case errors.Is(err, errNotInstalled):
 		fmt.Fprintln(d.w, "  ping:      not installed")
-	} else {
+	case err != nil && socketDenied(out):
+		// Never sent: not a "no reply".
+		fmt.Fprintf(d.w, "  ping:      not allowed to open its socket (%s)\n", strings.TrimSpace(firstLine(out)))
+	default:
 		ok := err == nil
 		d.pingOK = &ok
 		fmt.Fprintf(d.w, "  ping:      %s\n", pingSummary(out))
 	}
 
+	// tracepath needs no raw socket: the fallback when mtr may not open one.
 	for _, tool := range [][]string{{"mtr", "-n", "-r", "-c", "5", d.ip.String()}, {"tracepath", "-n", "-m", "20", d.ip.String()}} {
 		out, err := d.run(90*time.Second, tool[0], tool[1:]...)
 		if errors.Is(err, errNotInstalled) {
+			continue
+		}
+		if err != nil && socketDenied(out) {
+			fmt.Fprintf(d.w, "  %s: not allowed to open its socket\n", tool[0])
 			continue
 		}
 		fmt.Fprintf(d.w, "  %s:\n", tool[0])
@@ -420,6 +429,17 @@ func containsIP(line, ip string) bool {
 
 func isIPChar(c byte) bool {
 	return c == '.' || c == ':' || c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F'
+}
+
+// socketDenied: the tool could not open its raw socket (no CAP_NET_RAW and no
+// unprivileged ICMP), so it measured nothing.
+func socketDenied(out string) bool {
+	for _, s := range []string{"Permission denied", "Operation not permitted", "socktype:", "Failure to start mtr-packet"} {
+		if strings.Contains(out, s) {
+			return true
+		}
+	}
+	return false
 }
 
 func pingSummary(out string) string {
