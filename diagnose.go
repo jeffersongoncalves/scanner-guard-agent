@@ -71,7 +71,11 @@ func execOut(timeout time.Duration, name string, args ...string) (string, error)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	cmd := exec.CommandContext(ctx, name, args...)
+	// English messages whatever the host locale: ping's summary and
+	// socketDenied parse them.
+	cmd.Env = append(os.Environ(), "LC_ALL=C")
+	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
 
@@ -432,9 +436,11 @@ func isIPChar(c byte) bool {
 }
 
 // socketDenied: the tool could not open its raw socket (no CAP_NET_RAW and no
-// unprivileged ICMP), so it measured nothing.
+// unprivileged ICMP), so it measured nothing. Only the messages printed when
+// opening the socket: "ping: sendmsg: Operation not permitted" (an OUTPUT
+// firewall) is a real result and keeps its statistics.
 func socketDenied(out string) bool {
-	for _, s := range []string{"Permission denied", "Operation not permitted", "socktype:", "Failure to start mtr-packet"} {
+	for _, s := range []string{"ping: socket:", "ping: socktype:", "mtr-packet: Failure to open", "Failure to start mtr-packet"} {
 		if strings.Contains(out, s) {
 			return true
 		}
