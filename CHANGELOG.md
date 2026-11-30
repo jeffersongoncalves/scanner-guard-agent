@@ -2,6 +2,14 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.20.3 - 2026-11-30
+
+### Changelog
+
+* f45305c3140e8a53d678281361c13e95859bde1e: Merge pull request #46 from jeffersongoncalves/fix/diagnose-old-ping-socket-error (@jeffersongoncalves)
+* ffaa5f56c8cb3f8bb40cb7a19c0760cd4a125f59: Update CHANGELOG (@github-actions[bot])
+* 2ea4e002a6dd81deca18726d25b34b1a12b9f068: fix(diagnose): recognize old iputils' ping: icmp open socket: error (@jeffersongoncalves)
+
 ## 2.20.2 - 2026-11-30
 
 ### Changelog
@@ -218,6 +226,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -229,6 +238,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -295,6 +305,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
