@@ -438,9 +438,10 @@ func isIPChar(c byte) bool {
 // socketDenied: the tool could not open its raw socket (no CAP_NET_RAW and no
 // unprivileged ICMP), so it measured nothing. Only the messages printed when
 // opening the socket: "ping: sendmsg: Operation not permitted" (an OUTPUT
-// firewall) is a real result and keeps its statistics.
+// firewall) is a real result and keeps its statistics. "ping: icmp open
+// socket:" is iputils before 2016 (Ubuntu 16.04/18.04, CentOS 7).
 func socketDenied(out string) bool {
-	for _, s := range []string{"ping: socket:", "ping: socktype:", "mtr-packet: Failure to open", "Failure to start mtr-packet"} {
+	for _, s := range []string{"ping: socket:", "ping: socktype:", "ping: icmp open socket:", "mtr-packet: Failure to open", "Failure to start mtr-packet"} {
 		if strings.Contains(out, s) {
 			return true
 		}

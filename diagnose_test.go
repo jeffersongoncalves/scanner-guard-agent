@@ -133,6 +133,10 @@ func TestDiagnoseNetworkWithoutRawSockets(t *testing.T) {
 		t.Fatalf("a ping never sent is not a ping without reply:\n%s", out)
 	}
 
+	if !socketDenied("ping: icmp open socket: Operation not permitted\n") {
+		t.Fatal("old iputils socket-open error not recognized")
+	}
+
 	// Socket opened, sends refused (OUTPUT firewall): a result, statistics kept.
 	b.Reset()
 	d = &diagnosis{w: &b, ip: netip.MustParseAddr("203.0.113.9"), packets: -1, run: fakeRun(map[string]string{
