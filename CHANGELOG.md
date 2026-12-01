@@ -2,6 +2,15 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.21.0 - 2026-12-01
+
+### Changelog
+
+* 9a61346d725dce7cf462e439eacd65aad9801068: Merge pull request #47 from jeffersongoncalves/feat/site-aliases (@jeffersongoncalves)
+* 911baecf29ae39da3548be4fa2eaf5cddba374e3: Update CHANGELOG (@github-actions[bot])
+* 5b9bd3b282438e7dee3ec8b4b55c3c25385682bc: feat(snapshot): always send aliases, null when a site has none (@jeffersongoncalves)
+* d37d720570fd7992ec6140053e82680d6c1f961e: feat(snapshot): send every name of a site, and the proxies and redirects of their own domain (@jeffersongoncalves)
+
 ## 2.20.3 - 2026-11-30
 
 ### Changelog
@@ -227,6 +236,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -238,6 +248,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -305,6 +316,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
