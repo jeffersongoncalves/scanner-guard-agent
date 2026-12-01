@@ -86,8 +86,9 @@ type System struct {
 	Root   string  `json:"root"`   // "" for a proxy or a redirect
 	Stack  string  `json:"stack"`  // laravel (php8.3), wordpress, static, proxy, redirect, horizon...
 	// The site's other names (server_name, ServerAlias), wildcards included,
-	// sorted: www.shop.test, *.shop.test.
-	Aliases []string `json:"aliases,omitempty"`
+	// sorted: www.shop.test, *.shop.test. Always sent, null when none: the
+	// central tells an agent that has none from one that doesn't send them.
+	Aliases []string `json:"aliases"`
 }
 
 type Dependency struct {
