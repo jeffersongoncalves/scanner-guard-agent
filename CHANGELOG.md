@@ -2,6 +2,15 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.22.1 - 2026-12-01
+
+### Changelog
+
+* 3c73ac4aa139d53cb5bb9ab0670d195f1399a2c4: Merge pull request #49 from jeffersongoncalves/fix/nft05-batches (@jeffersongoncalves)
+* 3bd80f388cfcef5e566ab8c9fee342b09d085682: Update CHANGELOG (@github-actions[bot])
+* 82e2ee0a5ff080b4d087303f0b6e31266879fb4f: fix: create the nftables table and the ranges chain in separate batches on nft 0.5 (@jeffersongoncalves)
+* 4d67edfe67eae8d615c42a432c79d2b36789630e: fix: on nft 0.5, delete the table on its own before creating it (@jeffersongoncalves)
+
 ## 2.22.0 - 2026-12-01
 
 ### Changelog
@@ -246,6 +255,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -257,6 +267,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -326,6 +337,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
