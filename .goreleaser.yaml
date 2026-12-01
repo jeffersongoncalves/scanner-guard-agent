@@ -2,7 +2,9 @@ version: 2
 project_name: scanner-guard-agent
 
 builds:
-  - env: [CGO_ENABLED=0]
+  # GO386=softfloat (only read by the 386 build): runs without SSE2, so on any
+  # i686, not only Pentium 4 and later. The agent does next to no float math.
+  - env: [CGO_ENABLED=0, GO386=softfloat]
     goos: [linux]
     goarch: [amd64, arm64, "386"] # 386: 32-bit servers (Ubuntu 16.04 i686)
     flags: [-trimpath]
