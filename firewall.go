@@ -40,14 +40,19 @@ func newFirewall(name string) (Firewall, error) {
 // a whole on every change. Timed bans of single IPs stay in their sets.
 // ponytail: status and ip read only the sets, so they don't list those ranges.
 type nftables struct {
-	mu         sync.Mutex
-	rangeRules bool                  // this nft can't hold a range in a set
-	ranges     map[netip.Prefix]bool // the ranges in the chain, when rangeRules
+	mu          sync.Mutex
+	rangeRules  bool                  // this nft can't hold a range in a set
+	rangesChain bool                  // the chain exists (created in a batch of its own)
+	ranges      map[netip.Prefix]bool // the ranges in the chain, when rangeRules
 }
 
-const nftSetup = `table inet scanner_guard {}
+const nftSetup = nftResetTable + nftCreateTable
+
+const nftResetTable = `table inet scanner_guard {}
 delete table inet scanner_guard
-table inet scanner_guard {
+`
+
+const nftCreateTable = `table inet scanner_guard {
 	set ban4 { type ipv4_addr; flags timeout; }
 	set ban6 { type ipv6_addr; flags timeout; }
 	set static4 { type ipv4_addr; flags interval; }
@@ -66,9 +71,18 @@ table inet scanner_guard {
 // restores whatever the central app still lists.
 func (n *nftables) Init() error {
 	n.mu.Lock()
-	n.ranges = nil
+	n.ranges, n.rangesChain = nil, false
 	n.mu.Unlock()
-	return nft(nftSetup)
+	if nft(nftSetup) == nil {
+		return nil
+	}
+	// nft 0.5 doesn't see a set created after a delete in the same batch
+	// ("Set 'static4' does not exist"): two batches. Only at start, so no
+	// running ban is lost in between.
+	if err := nft(nftResetTable); err != nil {
+		return err
+	}
+	return nft(nftCreateTable)
 }
 
 // Ensure creates the table only when it is missing (agent never started),
@@ -125,11 +139,25 @@ func (n *nftables) setRange(p netip.Prefix, on bool) error {
 	} else {
 		delete(n.ranges, p)
 	}
+	// nft 0.5 can't add rules to a chain created in the same batch.
+	if !n.rangesChain {
+		if err := nft(rangesChain); err != nil {
+			return err
+		}
+		n.rangesChain = true
+	}
 	return nft(rangesScript(n.ranges))
 }
 
-// rangesScript creates the chain if missing and replaces its rules, in one
-// transaction: no moment with the ranges unblocked.
+const rangesChain = `table inet scanner_guard {
+	chain ranges {
+		type filter hook prerouting priority -300; policy accept;
+	}
+}
+`
+
+// rangesScript replaces the rules of the chain in one transaction: no moment
+// with the ranges unblocked.
 func rangesScript(ranges map[netip.Prefix]bool) string {
 	ps := make([]string, 0, len(ranges))
 	for p := range ranges {
@@ -140,13 +168,7 @@ func rangesScript(ranges map[netip.Prefix]bool) string {
 		ps = append(ps, fmt.Sprintf("add rule inet scanner_guard ranges %s saddr %s drop\n", fam, p))
 	}
 	slices.Sort(ps)
-	return `table inet scanner_guard {
-	chain ranges {
-		type filter hook prerouting priority -300; policy accept;
-	}
-}
-flush chain inet scanner_guard ranges
-` + strings.Join(ps, "")
+	return "flush chain inet scanner_guard ranges\n" + strings.Join(ps, "")
 }
 
 func nftSet(p netip.Prefix, d time.Duration) string {
