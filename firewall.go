@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"log"
+	"maps"
 	"net/netip"
 	"os/exec"
 	"slices"
@@ -126,15 +127,17 @@ func (n *nftables) Unban(p netip.Prefix) error {
 	return nil
 }
 
-// setRange adds or removes p and rewrites the chain; n.mu is held.
+// setRange adds or removes p and rewrites the chain; n.mu is held. n.ranges
+// changes only once nft took the rewrite, so it always matches the chain.
 func (n *nftables) setRange(p netip.Prefix, on bool) error {
-	if n.ranges == nil {
-		n.ranges = map[netip.Prefix]bool{}
+	next := maps.Clone(n.ranges)
+	if next == nil {
+		next = map[netip.Prefix]bool{}
 	}
 	if on {
-		n.ranges[p] = true
+		next[p] = true
 	} else {
-		delete(n.ranges, p)
+		delete(next, p)
 	}
 	// nft 0.5 can't add rules to a chain created in the same batch.
 	if !n.rangesChain {
@@ -143,7 +146,11 @@ func (n *nftables) setRange(p netip.Prefix, on bool) error {
 		}
 		n.rangesChain = true
 	}
-	return nft(rangesScript(n.ranges))
+	if err := nft(rangesScript(next)); err != nil {
+		return err
+	}
+	n.ranges = next
+	return nil
 }
 
 const rangesChain = `table inet scanner_guard {

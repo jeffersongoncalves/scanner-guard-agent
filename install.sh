@@ -13,7 +13,7 @@ BIN=/usr/local/bin/scanner-guard-agent
 case "$(uname -m)" in
   x86_64 | amd64) ARCH=amd64 ;;
   aarch64 | arm64) ARCH=arm64 ;;
-  i386 | i486 | i586 | i686) ARCH=386 ;;
+  i686) ARCH=386 ;; # Go's 386 port needs a Pentium MMX or later: i386-i586 may not run it
   *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 
