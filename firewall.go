@@ -46,11 +46,9 @@ type nftables struct {
 	ranges      map[netip.Prefix]bool // the ranges in the chain, when rangeRules
 }
 
-const nftSetup = nftResetTable + nftCreateTable
-
-const nftResetTable = `table inet scanner_guard {}
+const nftSetup = `table inet scanner_guard {}
 delete table inet scanner_guard
-`
+` + nftCreateTable
 
 const nftCreateTable = `table inet scanner_guard {
 	set ban4 { type ipv4_addr; flags timeout; }
@@ -76,12 +74,11 @@ func (n *nftables) Init() error {
 	if nft(nftSetup) == nil {
 		return nil
 	}
-	// nft 0.5 doesn't see a set created after a delete in the same batch
-	// ("Set 'static4' does not exist"): two batches. Only at start, so no
-	// running ban is lost in between.
-	if err := nft(nftResetTable); err != nil {
-		return err
-	}
+	// nft 0.5 sees nothing created earlier in the same batch: neither the set
+	// after the delete ("Set 'static4' does not exist") nor the empty table
+	// before it. Delete on its own (absent is fine), then create. Only at
+	// start, so no running ban is lost in between.
+	_ = nft("delete table inet scanner_guard")
 	return nft(nftCreateTable)
 }
 
