@@ -4,7 +4,7 @@ project_name: scanner-guard-agent
 builds:
   - env: [CGO_ENABLED=0]
     goos: [linux]
-    goarch: [amd64, arm64]
+    goarch: [amd64, arm64, "386"] # 386: 32-bit servers (Ubuntu 16.04 i686)
     flags: [-trimpath]
     ldflags: ["-s -w -X main.version={{ .Version }}"]
 

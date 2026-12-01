@@ -316,7 +316,7 @@ func scanAgent(cfg *Config) (*Agent, error) {
 	if err != nil {
 		return nil, err
 	}
-	if n, ok := fw.(nftables); ok {
+	if n, ok := fw.(*nftables); ok {
 		if err := n.Ensure(); err != nil {
 			return nil, fmt.Errorf("firewall init: %w", err)
 		}
