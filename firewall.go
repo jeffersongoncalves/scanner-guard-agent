@@ -5,7 +5,9 @@ import (
 	"log"
 	"net/netip"
 	"os/exec"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,7 +21,7 @@ type Firewall interface {
 func newFirewall(name string) (Firewall, error) {
 	switch name {
 	case "nftables":
-		return nftables{}, nil
+		return &nftables{}, nil
 	case "none":
 		return logOnly{}, nil
 	}
@@ -31,7 +33,17 @@ func newFirewall(name string) (Firewall, error) {
 // sets: timeouts on interval sets are not reliable on older kernels.
 // The chain hooks prerouting before Docker's DNAT (-100), so one drop covers
 // the host and every published container port (input never sees those).
-type nftables struct{}
+//
+// nft 0.5 (Ubuntu 16.04) aborts adding a CIDR or a range to an interval set
+// ("BUG: invalid data expression type prefix"). After the first such failure,
+// ranges go to a chain of their own instead, one drop rule each, rewritten as
+// a whole on every change. Timed bans of single IPs stay in their sets.
+// ponytail: status and ip read only the sets, so they don't list those ranges.
+type nftables struct {
+	mu         sync.Mutex
+	rangeRules bool                  // this nft can't hold a range in a set
+	ranges     map[netip.Prefix]bool // the ranges in the chain, when rangeRules
+}
 
 const nftSetup = `table inet scanner_guard {}
 delete table inet scanner_guard
@@ -52,33 +64,89 @@ table inet scanner_guard {
 
 // Init recreates the table, so every start begins empty; the first pull
 // restores whatever the central app still lists.
-func (nftables) Init() error { return nft(nftSetup) }
+func (n *nftables) Init() error {
+	n.mu.Lock()
+	n.ranges = nil
+	n.mu.Unlock()
+	return nft(nftSetup)
+}
 
 // Ensure creates the table only when it is missing (agent never started),
 // keeping an existing one and its running bans.
 // ponytail: checks the table only, not each set; a hand-edited table needs a restart to be fixed.
-func (n nftables) Ensure() error {
+func (n *nftables) Ensure() error {
 	if exec.Command("nft", "list", "table", "inet", "scanner_guard").Run() == nil {
 		return nil
 	}
 	return n.Init()
 }
 
-func (nftables) Ban(p netip.Prefix, d time.Duration) error {
+func (n *nftables) Ban(p netip.Prefix, d time.Duration) error {
 	set, elem := nftSet(p, d), nftElem(p)
 	if strings.HasPrefix(set, "ban") {
 		elem += fmt.Sprintf(" timeout %ds", max(1, int(d.Seconds())))
 	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	interval := strings.HasPrefix(set, "static")
+	if interval && n.rangeRules {
+		return n.setRange(p, true)
+	}
 	// Delete first so a re-ban refreshes the timeout; absent is fine.
 	_ = nft(fmt.Sprintf("delete element inet scanner_guard %s { %s }", set, nftElem(p)))
-	return nft(fmt.Sprintf("add element inet scanner_guard %s { %s }", set, elem))
+	err := nft(fmt.Sprintf("add element inet scanner_guard %s { %s }", set, elem))
+	if err == nil || !interval {
+		return err
+	}
+	log.Printf("nft can't add %s to an interval set (%v): static entries go to the chain ranges from now on", p, err)
+	n.rangeRules = true
+	return n.setRange(p, true)
 }
 
-func (nftables) Unban(p netip.Prefix) error {
+func (n *nftables) Unban(p netip.Prefix) error {
 	for _, d := range []time.Duration{0, 1} {
 		_ = nft(fmt.Sprintf("delete element inet scanner_guard %s { %s }", nftSet(p, d), nftElem(p)))
 	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.ranges[p] {
+		return n.setRange(p, false)
+	}
 	return nil
+}
+
+// setRange adds or removes p and rewrites the chain; n.mu is held.
+func (n *nftables) setRange(p netip.Prefix, on bool) error {
+	if n.ranges == nil {
+		n.ranges = map[netip.Prefix]bool{}
+	}
+	if on {
+		n.ranges[p] = true
+	} else {
+		delete(n.ranges, p)
+	}
+	return nft(rangesScript(n.ranges))
+}
+
+// rangesScript creates the chain if missing and replaces its rules, in one
+// transaction: no moment with the ranges unblocked.
+func rangesScript(ranges map[netip.Prefix]bool) string {
+	ps := make([]string, 0, len(ranges))
+	for p := range ranges {
+		fam := "ip6"
+		if p.Addr().Is4() {
+			fam = "ip"
+		}
+		ps = append(ps, fmt.Sprintf("add rule inet scanner_guard ranges %s saddr %s drop\n", fam, p))
+	}
+	slices.Sort(ps)
+	return `table inet scanner_guard {
+	chain ranges {
+		type filter hook prerouting priority -300; policy accept;
+	}
+}
+flush chain inet scanner_guard ranges
+` + strings.Join(ps, "")
 }
 
 func nftSet(p netip.Prefix, d time.Duration) string {

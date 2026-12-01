@@ -44,7 +44,10 @@ sudo dpkg -i scanner-guard-agent_1.0.0_linux_amd64.deb   # Debian / Ubuntu
 sudo rpm -i  scanner-guard-agent_1.0.0_linux_amd64.rpm   # RHEL / Alma / Rocky
 ```
 
-Requires `nftables` (`apt install nftables` / `dnf install nftables`) and systemd.
+Requires `nftables` (`apt install nftables` / `dnf install nftables`) and systemd. Builds for
+`amd64`, `arm64` and `386` (32-bit). nft 0.5 (Ubuntu 16.04) can't add a range to a set: there the
+static ranges from the central app go to a chain of their own (`ranges`, one drop rule each), which
+`status` and `ip` don't list.
 
 ## Configure
 
