@@ -36,8 +36,10 @@ type serverBlock struct {
 	include    bool     // already includes scanner-guard/server.conf
 	forge      string   // X of an include forge-conf/X/server/* or forge-conf/X/site.conf
 	// For the snapshot (snapshot.go): the server-level root and certificate,
-	// and the first fastcgi_pass anywhere in the block.
-	root, cert, fastcgi string
+	// the first fastcgi_pass and proxy_pass anywhere in the block, and whether
+	// it has a return (a redirect, when it has no root).
+	root, cert, fastcgi, proxy string
+	returns                    bool
 }
 
 type siteFile struct {
@@ -105,6 +107,12 @@ func parseSiteFile(path, raw string) *siteFile {
 			// Anywhere on the line: "location ~ \.php$ { fastcgi_pass ...; }" is common.
 			if i := slices.Index(fields, "fastcgi_pass"); i >= 0 && i+1 < len(fields) && cur.fastcgi == "" {
 				cur.fastcgi = fields[i+1]
+			}
+			if i := slices.Index(fields, "proxy_pass"); i >= 0 && i+1 < len(fields) && cur.proxy == "" {
+				cur.proxy = fields[i+1]
+			}
+			if slices.Contains(fields, "return") {
+				cur.returns = true
 			}
 		}
 		depth += strings.Count(code, "{") - strings.Count(code, "}")
