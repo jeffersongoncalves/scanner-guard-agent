@@ -2,6 +2,14 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.22.2 - 2026-12-01
+
+### Changelog
+
+* cee3ce5e9192cdc5890517f6213c0cccbe0f0bed: Merge pull request #50 from jeffersongoncalves/fix/review-386-ranges (@jeffersongoncalves)
+* e76ffdb31d210a239516337de4e4c9990ad11c3c: Update CHANGELOG (@github-actions[bot])
+* 49c625134951ab8605edd8eec53a709cfb758506: fix: keep the ranges map in step with the chain, build 386 with softfloat (@jeffersongoncalves)
+
 ## 2.22.1 - 2026-12-01
 
 ### Changelog
@@ -256,6 +264,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -267,6 +276,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -337,6 +347,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
