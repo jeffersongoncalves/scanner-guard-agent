@@ -109,6 +109,17 @@ server {
     location ~ \.php$ { fastcgi_pass unix:/var/run/php/php5.6-fpm.sock; }
 }
 `)
+	write(t, filepath.Join(dir, "nginx", "sites-enabled", "api.shop.test"), `server {
+    listen 80;
+    server_name api.shop.test;
+    location / { proxy_pass http://127.0.0.1:3000; }
+}
+server {
+    listen 80;
+    server_name www.shop.test old.shop.test *.shop.test;
+    return 301 https://shop.test$request_uri;
+}
+`)
 	write(t, filepath.Join(shop, "artisan"), "#!/usr/bin/env php\n")
 	write(t, filepath.Join(shop, "public", "index.php"), "<?php\n")
 	write(t, filepath.Join(legacy, "index.php"), "<?php\n")
@@ -190,9 +201,15 @@ func TestSnapshotOfAFakeServer(t *testing.T) {
 		if sy.Domain != nil {
 			d = *sy.Domain
 		}
-		systems = append(systems, d+" "+filepath.Base(sy.Root)+" "+sy.Stack)
+		systems = append(systems, d+" "+filepath.Base(sy.Root)+" "+sy.Stack+" "+strings.Join(sy.Aliases, ","))
 	}
-	if want := []string{"legacy.test legacy php (php5.6)", "shop.test public laravel (php8.3)", "- shop horizon"}; !slices.Equal(systems, want) {
+	// The redirect of www.shop.test only adds names to shop.test; the proxy is a site of its own.
+	if want := []string{
+		"legacy.test legacy php (php5.6) ",
+		"shop.test public laravel (php8.3) *.shop.test,old.shop.test,www.shop.test",
+		"api.shop.test . proxy ",
+		"- shop horizon ",
+	}; !slices.Equal(systems, want) {
 		t.Errorf("systems = %q, want %q", systems, want)
 	}
 

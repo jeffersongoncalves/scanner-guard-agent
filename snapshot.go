@@ -83,8 +83,12 @@ type Service struct {
 // System is a site (a web server vhost) or a worker (a supervisor program).
 type System struct {
 	Domain *string `json:"domain"` // nil for a worker
-	Root   string  `json:"root"`
-	Stack  string  `json:"stack"` // laravel (php8.3), wordpress, static, horizon...
+	Root   string  `json:"root"`   // "" for a proxy or a redirect
+	Stack  string  `json:"stack"`  // laravel (php8.3), wordpress, static, proxy, redirect, horizon...
+	// The site's other names (server_name, ServerAlias), wildcards included,
+	// sorted: www.shop.test, *.shop.test. Always sent, null when none: the
+	// central tells an agent that has none from one that doesn't send them.
+	Aliases []string `json:"aliases"`
 }
 
 type Dependency struct {
@@ -465,18 +469,26 @@ var phpSocket = regexp.MustCompile(`php(\d+\.\d+)`)
 func (c *collector) systems() ([]System, []cert) {
 	var systems []System
 	var certs []cert
-	seen := map[string]bool{}
-	add := func(domain, root, stack string) {
+	seen := map[string]int{}     // domain + root: the system, to merge the aliases of a second block
+	byDomain := map[string]int{} // a site's first system, for the names of its redirects and proxies
+	add := func(domain, root, stack string, aliases []string) {
 		key := domain + "\x00" + root
-		if seen[key] || len(systems) >= maxSystems || domain == "" && root == "" {
+		if i, ok := seen[key]; ok {
+			systems[i].Aliases = mergeAliases(systems[i].Aliases, aliases)
 			return
 		}
-		seen[key] = true
+		if len(systems) >= maxSystems || domain == "" && root == "" {
+			return
+		}
+		seen[key] = len(systems)
 		var d *string
 		if domain != "" {
 			d = &domain
+			if _, ok := byDomain[domain]; !ok {
+				byDomain[domain] = len(systems)
+			}
 		}
-		systems = append(systems, System{Domain: d, Root: truncate(root, 500), Stack: truncate(stack, 100)})
+		systems = append(systems, System{Domain: d, Root: truncate(root, 500), Stack: truncate(stack, 100), Aliases: mergeAliases(nil, aliases)})
 	}
 	addCert := func(domain, path, port string) {
 		if path == "" || slices.ContainsFunc(certs, func(c cert) bool { return c.path == path }) {
@@ -496,26 +508,55 @@ func (c *collector) systems() ([]System, []cert) {
 	}
 
 	files, _ := loadSiteFiles(c.nginxDir)
+	var rootless []*serverBlock
 	for _, f := range files {
 		for _, b := range f.blocks {
 			domain := siteDomain(b.names)
 			addCert(domain, b.cert, sslPort(b.listens))
 			if b.root == "" {
-				continue // a redirect or a proxy only
+				rootless = append(rootless, b) // a redirect or a proxy: after the sites
+				continue
 			}
-			add(domain, b.root, stack(b.root, b.fastcgi))
+			add(domain, b.root, stack(b.root, b.fastcgi), siteAliases(b.names, domain))
 		}
 	}
 
+	// A redirect or proxy of a site listed above (shop.test on 80) only adds
+	// its names; one of a domain of its own is a site of its own.
+	for _, b := range rootless {
+		domain := siteDomain(b.names)
+		if domain == "" {
+			continue
+		}
+		i, ok := byDomain[domain]
+		if !ok { // www.shop.test redirecting to shop.test, already one of its names
+			i = slices.IndexFunc(systems, func(s System) bool { return slices.Contains(s.Aliases, domain) })
+			ok = i >= 0
+		}
+		if ok {
+			systems[i].Aliases = mergeAliases(systems[i].Aliases, siteAliases(b.names, *systems[i].Domain))
+			continue
+		}
+		s := "other"
+		switch {
+		case b.proxy != "":
+			s = "proxy"
+		case b.returns:
+			s = "redirect"
+		}
+		add(domain, "", s, siteAliases(b.names, domain))
+	}
+
+	// ponytail: Apache vhosts without a DocumentRoot (proxies) still left out; add like nginx's when one shows up
 	for _, v := range apacheVhosts(c.apacheDir) {
 		addCert(v.domain, v.cert, "")
 		if v.root != "" {
-			add(v.domain, v.root, stack(v.root, v.handler))
+			add(v.domain, v.root, stack(v.root, v.handler), siteAliases(v.aliases, v.domain))
 		}
 	}
 
 	for _, p := range supervisorPrograms(c.supervisorDir) {
-		add("", p.root, p.stack)
+		add("", p.root, p.stack, nil)
 	}
 	return systems, certs
 }
@@ -528,6 +569,31 @@ func siteDomain(names []string) string {
 		}
 	}
 	return ""
+}
+
+const maxAliases = 100
+
+// siteAliases is every other name of a site: not its domain, "_" or a regex.
+// Wildcards stay, they are names the site answers on.
+func siteAliases(names []string, domain string) []string {
+	var out []string
+	for _, n := range names {
+		if n != "_" && n != "" && n != domain && !strings.HasPrefix(n, "~") {
+			out = append(out, truncate(n, 255))
+		}
+	}
+	return out
+}
+
+// mergeAliases adds names to a site's aliases: unique, sorted, at most maxAliases.
+func mergeAliases(have, names []string) []string {
+	out := slices.Concat(have, names)
+	if len(out) == 0 {
+		return nil
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	return out[:min(len(out), maxAliases)]
 }
 
 // stack guesses what runs in a site from its files and its PHP socket.
@@ -612,7 +678,10 @@ func certExpiry(path string) (time.Time, bool) {
 	return crt.NotAfter, true
 }
 
-type vhost struct{ domain, root, handler, cert string }
+type vhost struct {
+	domain, root, handler, cert string
+	aliases                     []string // ServerAlias
+}
 
 // apacheVhosts reads the <VirtualHost> blocks of sites-enabled.
 func apacheVhosts(dir string) []vhost {
@@ -644,6 +713,10 @@ func apacheVhosts(dir string) []vhost {
 			case "servername":
 				if cur != nil {
 					cur.domain = truncate(arg, 255)
+				}
+			case "serveralias":
+				if cur != nil {
+					cur.aliases = append(cur.aliases, fields[1:]...)
 				}
 			case "documentroot":
 				if cur != nil {
