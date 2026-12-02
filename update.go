@@ -36,6 +36,8 @@ const (
 	updateTimeout  = 10 * time.Minute
 )
 
+const noSelfUpdate = "can't update itself: not run by systemd 232+ (no INVOCATION_ID); update with install.sh or the package"
+
 var (
 	releaseVersion = regexp.MustCompile(`^\d{1,4}\.\d{1,4}\.\d{1,4}$`)
 	safePath       = regexp.MustCompile(`^/[A-Za-z0-9/._-]+$`)
@@ -74,7 +76,13 @@ func (a *Agent) startUpdate(ctx context.Context, u *AgentUpdate, now time.Time) 
 		return
 	}
 	if os.Getenv("INVOCATION_ID") == "" {
-		return // not the systemd service: nothing would restart it
+		// Not the systemd service, or a systemd before 232 (no INVOCATION_ID,
+		// no systemd-run --wait): nothing would install and restart it. Say so
+		// in the panel instead of leaving the update pending without a reason.
+		a.mu.Lock()
+		a.updateErr = noSelfUpdate
+		a.mu.Unlock()
+		return
 	}
 	a.mu.Lock()
 	if last, ok := a.updateTried[u.Version]; ok && now.Sub(last) < updateRetry || a.updating {
