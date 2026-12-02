@@ -562,7 +562,10 @@ The agent:
    --force-confold`, which keeps your `agent.yaml`, `rpm -U`, or install.sh's binary and unit), and
    restarts the service.
 
-The new version shows in the next heartbeat; a failure is logged and sent as `update_error`. Files go
+The new version shows in the next heartbeat; a failure is logged and sent as `update_error`. It needs
+systemd 232+ (`INVOCATION_ID`, `systemd-run --wait`): on an older systemd (Ubuntu 16.04, CentOS 7) or
+outside the service, `update_error` says it can't update itself; update it with install.sh or the
+package there. Files go
 to `/var/lib/scanner-guard/update` (the install output in `install.log`). To refuse updates on a server:
 
 ```yaml

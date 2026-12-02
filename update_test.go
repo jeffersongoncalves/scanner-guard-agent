@@ -241,6 +241,28 @@ func TestStartUpdateOnlyWhenWanted(t *testing.T) {
 	}
 }
 
+func TestStartUpdateSaysWhyWithoutSystemd(t *testing.T) {
+	t.Setenv("INVOCATION_ID", "")
+	old := version
+	version = "2.13.0"
+	t.Cleanup(func() { version = old })
+
+	u := &updater{run: func(s, out string) error {
+		t.Fatalf("ran an update without systemd: %s", s)
+		return nil
+	}}
+	a := &Agent{cfg: &Config{}, updater: u, updateTried: map[string]time.Time{}}
+
+	a.startUpdate(context.Background(), &AgentUpdate{Version: "2.13.0"}, time.Now())
+	if a.updateErr != "" {
+		t.Fatalf("update_error without a newer release: %q", a.updateErr)
+	}
+	a.startUpdate(context.Background(), &AgentUpdate{Version: "2.14.0"}, time.Now())
+	if a.updateErr != noSelfUpdate {
+		t.Fatalf("update_error = %q", a.updateErr)
+	}
+}
+
 func TestStartUpdateReportsTheFailure(t *testing.T) {
 	t.Setenv("INVOCATION_ID", "test")
 	old := version
