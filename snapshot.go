@@ -43,6 +43,9 @@ type Snapshot struct {
 	Systems      []System        `json:"systems"`
 	Dependencies []Dependency    `json:"dependencies"`
 	Findings     []Finding       `json:"findings"`
+	// Always sent, [] without docker: the central tells an agent that has
+	// none from an older one that doesn't send them.
+	Containers []Container `json:"containers"`
 }
 
 type SnapshotAgent struct {
@@ -187,6 +190,7 @@ func (c *collector) collect(cfg *Config, now time.Time) Snapshot {
 	c.firewalled(s.Services)
 	s.Systems, f.certs = c.systems()
 	s.Dependencies = c.dependencies(s.Systems, listening)
+	s.Containers = c.containers()
 	if slices.ContainsFunc(s.Services, func(sv Service) bool { return isRedis(sv.Name) }) {
 		f.redisOpen = c.redisUnprotected()
 	}
@@ -206,6 +210,9 @@ func (c *collector) collect(cfg *Config, now time.Time) Snapshot {
 	}
 	if s.Findings == nil {
 		s.Findings = []Finding{}
+	}
+	if s.Containers == nil {
+		s.Containers = []Container{}
 	}
 	return s
 }

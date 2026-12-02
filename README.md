@@ -586,12 +586,13 @@ sudo scanner-guard-agent snapshot
 
 | Part | Where it comes from |
 |---|---|
-| host | hostname, interface IPs, `role` (agent.yaml, or guessed), os-release, CPUs, memory |
+| host | hostname, interface IPs (not the container bridges: `docker0`, `br-*`, `veth*`), `role` (agent.yaml, or guessed), os-release, CPUs, memory |
 | metrics | CPU since the last snapshot, memory, disk of `/`, uptime |
 | services | `ss -tlnp`; the manager from the process's cgroup (systemd, supervisor, docker); the version from its own executable (`nginx -v`, `php -v`, `redis-server -v`, `mysqld --version`...) |
 | systems | nginx and Apache vhosts (`server_name` and `root`, the stack from the files and the PHP-FPM socket, every other name — `server_name`, `ServerAlias`, wildcards included — in `aliases`), nginx proxies and redirects of a domain no site has (stack `proxy` or `redirect`, no root) and supervisor programs (Horizon, queues) |
 | dependencies | each site's `.env`, **only** `DB_HOST`, `DB_PORT`, `REDIS_HOST` and `REDIS_PORT`; then the established outgoing connections (`ss -tnp state established`), one per destination and port |
 | findings | the rules below |
+| containers | `docker ps --all`: name, image, version (the tag, or the image's `org.opencontainers.image.version` label when the tag is `latest`), state, status, published ports and compose project. Always sent, `[]` without docker |
 
 | Finding | Severity |
 |---|---|
