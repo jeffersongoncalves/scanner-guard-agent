@@ -531,18 +531,32 @@ func osName(path string) string {
 }
 
 // hostAddresses lists the interface IPs, internal ones included, without
-// loopback and link-local.
+// loopback, link-local and the container bridges (docker0, br-..., veth...):
+// those are the same 172.17.0.1 on every Docker server, not an address of it.
 func hostAddresses() []string {
 	out := []string{}
-	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() {
+	ifaces, _ := net.Interfaces()
+	for _, i := range ifaces {
+		if bridgeInterface(i.Name) {
 			continue
 		}
-		out = append(out, n.IP.String())
+		addrs, _ := i.Addrs()
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.IsLoopback() || n.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			out = append(out, n.IP.String())
+		}
 	}
 	return out[:min(len(out), 32)]
+}
+
+// bridgeInterface: an interface Docker (or podman, lxd) creates for its
+// containers. ponytail: by name; a renamed bridge still shows up.
+func bridgeInterface(name string) bool {
+	return name == "docker0" || name == "docker_gwbridge" || name == "lxdbr0" || name == "cni-podman0" ||
+		strings.HasPrefix(name, "br-") || strings.HasPrefix(name, "veth")
 }
 
 func (a *Agent) unsend(h Heartbeat) {
