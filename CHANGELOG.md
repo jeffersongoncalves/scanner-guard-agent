@@ -2,6 +2,14 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.23.0 - 2026-12-02
+
+### Changelog
+
+* 76eaf840bc86fdbb8de91f1a5700cb62e5652f84: Merge pull request #51 from jeffersongoncalves/feat/docker-containers (@jeffersongoncalves)
+* e95f640e54658f94b2f17df8c14c48f88d94bf73: Update CHANGELOG (@github-actions[bot])
+* 5b66c70fe2e8002f03cadf5994bf4ff6a9a8bab2: feat(snapshot): send the docker containers, and leave the container bridges out of the IPs (@jeffersongoncalves)
+
 ## 2.22.2 - 2026-12-01
 
 ### Changelog
@@ -265,6 +273,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -276,6 +285,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -347,6 +357,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
