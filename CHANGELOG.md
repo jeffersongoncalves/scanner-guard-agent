@@ -2,6 +2,14 @@
 
 All notable changes to `scanner-guard-agent` will be documented in this file.
 
+## 2.23.1 - 2026-12-02
+
+### Changelog
+
+* 5d191c1fee50f2e577c28f167bf1c721e5bf3323: Merge pull request #52 from jeffersongoncalves/fix/say-why-no-self-update (@jeffersongoncalves)
+* f1ebe8a402f46c1dab0dbd66a44412ad63aac5d2: Update CHANGELOG (@github-actions[bot])
+* f7271b368f9d52c003aeef3db305f2d2f8e755bd: fix: say in the panel why an agent can't update itself (@jeffersongoncalves)
+
 ## 2.23.0 - 2026-12-02
 
 ### Changelog
@@ -274,6 +282,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
   
   
   
+  
   ```
 
 ### Fixed
@@ -285,6 +294,7 @@ All notable changes to `scanner-guard-agent` will be documented in this file.
 ```bash
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.2.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
@@ -357,6 +367,7 @@ No config change.
 sudo grep url /etc/scanner-guard/agent.yaml   # must be https or empty
 curl -fsSL https://raw.githubusercontent.com/jeffersongoncalves/scanner-guard-agent/main/install.sh | sudo VERSION=2.0.0 sh
 sudo systemctl restart scanner-guard-agent
+
 
 
 
